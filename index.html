@@ -22,6 +22,7 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 1
 #periode{display:inline-block;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:8px;padding:10px 16px;margin:0 0 4px;font-weight:600}
 .kolom{display:flex;align-items:flex-end;gap:6px;overflow-x:auto}.kolom div{flex:1;min-width:64px;display:flex;flex-direction:column;align-items:center;font-size:.82rem}.kolom small{color:var(--mut)}.kolom i{display:block;width:70%;background:var(--acc);border-radius:3px 3px 0 0}.kolom span{border-top:1px solid var(--line);width:100%;text-align:center;padding-top:4px}
 #tab th{text-align:center}
+#tab tr.top td{background:color-mix(in srgb,#e11d2e 35%,transparent)}
 #warn{color:var(--hot)}[hidden]{display:none!important}
 </style>
 </head>
@@ -41,7 +42,7 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 1
 <div class="kpi" id="kpi"></div>
 <section><h2>Top 5 Produk/Brand Berdasarkan Omzet (ktn/minggu)</h2><div id="top"></div></section>
 <section><h2>Kontribusi Omzet (karton/minggu) Tertinggi Seluruh Area</h2><div id="area"></div></section>
-<section><h2>Detail AV Produk 4P</h2><table id="tab"></table></section>
+<section><h2>Detail AV Produk 4P</h2><p><label>Urutkan kontribusi sales <select id="urut"><option value="tinggi">Tertinggi ke terendah</option><option value="rendah">Terendah ke tertinggi</option></select></label> Baris merah: 5 kontribusi tertinggi.</p><table id="tab"></table></section>
 </div>
 </main>
 <script>
@@ -104,9 +105,14 @@ function kontribusi(a){
 }
 function detail(d,n){
   const rapi=x=>x.toLowerCase().replace(/\s+/g,' ');
-  const baris=group(d,r=>[rapi(r.p),r.cbp,rapi(r.g),rapi(r.isi)].join('|')).map(([,a])=>({a,r:a[0],toko:new Set(a.map(outlet)).size,pcs:a.reduce((s,r)=>s+r.pcs,0)})).sort((x,y)=>y.pcs-x.pcs);
-  const kepala='<tr>'+['Produk/Brand','CBP','Gram','Isi Per Karton/ball','Jumlah Toko yang Jual','AV (%)','Omzet (pcs/minggu)'].map(h=>`<th rowspan="2">${h}</th>`).join('')+'<th colspan="2">Rata-rata Harga Beli</th><th colspan="2">Rata-rata Harga Jual</th></tr><tr><th>Per Ktn</th><th>Per Pcs</th><th>Per Ktn</th><th>Per Pcs</th></tr>';
-  $('tab').innerHTML=kepala+baris.map(x=>`<tr><td>${esc(x.r.p)}</td><td>${fmt(x.r.cbp)}</td><td>${esc(x.r.g)}</td><td>${esc(x.r.isi)}</td><td>${x.toko}</td><td>${fmt(x.toko/n*100)}%</td><td>${fmt(x.pcs)}</td>${['hb','hbp','hj','hjp'].map(k=>`<td>${avg(x.a,k)}</td>`).join('')}</tr>`).join('');
+  const rp=x=>x>0?'Rp '+Math.round(x).toLocaleString('id-ID'):'-';
+  const rata=(a,k)=>{const v=a.map(r=>r[k]).filter(x=>x>0);return v.length?v.reduce((s,x)=>s+x,0)/v.length:0};
+  const baris=group(d,r=>[rapi(r.p),r.cbp,rapi(r.g),rapi(r.isi)].join('|')).map(([,a])=>({a,r:a[0],toko:new Set(a.map(outlet)).size,pcs:a.reduce((s,r)=>s+r.pcs,0),sales:a.reduce((s,r)=>s+r.hjp*r.pcs,0)})).sort((x,y)=>y.sales-x.sales);
+  const total=baris.reduce((s,x)=>s+x.sales,0);
+  baris.forEach((x,i)=>x.top=i<5&&x.sales>0);
+  if($('urut').value==='rendah')baris.reverse();
+  const kepala='<tr>'+['Produk/Brand','CBP','Gram','Isi Per Karton/ball','Jumlah Toko yang Jual','AV (%)','Omzet (pcs/minggu)'].map(h=>`<th rowspan="2">${h}</th>`).join('')+'<th colspan="2">Rata-rata Harga Beli</th><th colspan="2">Rata-rata Harga Jual</th>'+['Harga Jual/Pcs × Omzet','Harga Jual/Pcs × CBP','Kontribusi Sales'].map(h=>`<th rowspan="2">${h}</th>`).join('')+'</tr><tr><th>Per Ktn</th><th>Per Pcs</th><th>Per Ktn</th><th>Per Pcs</th></tr>';
+  $('tab').innerHTML=kepala+baris.map(x=>`<tr${x.top?' class="top"':''}><td>${esc(x.r.p)}</td><td>${fmt(x.r.cbp)}</td><td>${esc(x.r.g)}</td><td>${esc(x.r.isi)}</td><td>${x.toko}</td><td>${fmt(x.toko/n*100)}%</td><td>${fmt(x.pcs)}</td>${['hb','hbp','hj','hjp'].map(k=>`<td>${rp(rata(x.a,k))}</td>`).join('')}<td>${rp(x.sales)}</td><td>${rp(rata(x.a,'hjp')*x.r.cbp)}</td><td>${total?(x.sales/total*100).toLocaleString('id-ID',{maximumFractionDigits:2}):0}%</td></tr>`).join('');
 }
 function start(){
   const fill=(id,vals,f=x=>x)=>$(id).innerHTML='<option value="">Semua</option>'+vals.map(v=>`<option value="${esc(v)}">${esc(f(v))}</option>`).join('');
@@ -139,7 +145,7 @@ async function load(){
   }catch(err){$('msg').textContent='Data belum bisa dimuat. Cek link CSV dan koneksi internet. '+err.message}
 }
 $('reload').onclick=load;
-['fA','fT'].forEach(i=>$(i).onchange=render);
+['fA','fT','urut'].forEach(i=>$(i).onchange=render);
 load();
 </script>
 </body>

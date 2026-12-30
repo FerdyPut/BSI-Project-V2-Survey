@@ -20,7 +20,7 @@ section{background:var(--card);padding:14px;margin:14px 0;border-radius:8px;over
 .track i{display:block;height:16px;background:var(--acc);border-radius:2px}
 table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
 #periode{display:inline-block;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:8px;padding:10px 16px;margin:0 0 4px;font-weight:600}
-#area{width:auto}#area th:last-child{text-align:left}td.blok{min-width:220px;text-align:left;font-weight:600;background:linear-gradient(90deg,color-mix(in srgb,var(--acc) 40%,transparent) var(--p),transparent var(--p))}
+.kolom{display:flex;align-items:flex-end;gap:6px;overflow-x:auto}.kolom div{flex:1;min-width:64px;display:flex;flex-direction:column;align-items:center;font-size:.82rem}.kolom small{color:var(--mut)}.kolom i{display:block;width:70%;background:var(--acc);border-radius:3px 3px 0 0}.kolom span{border-top:1px solid var(--line);width:100%;text-align:center;padding-top:4px}
 #warn{color:var(--hot)}[hidden]{display:none!important}
 </style>
 </head>
@@ -39,9 +39,7 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 1
 <p id="warn"></p>
 <div class="kpi" id="kpi"></div>
 <section><h2>Top 5 Produk/Brand Berdasarkan Omzet (ktn/minggu)</h2><div id="top"></div></section>
-<section><h2>Kontribusi Omzet (karton/minggu) Tertinggi Seluruh Area</h2><table id="area"></table></section>
-<section><h2>Tren per bulan (mengikuti semua filter)</h2><div id="trend"></div></section>
-<section><h2>Cek data (mengikuti filter)</h2><div id="cek"></div></section>
+<section><h2>Kontribusi Omzet (karton/minggu) Tertinggi Seluruh Area</h2><div id="area"></div></section>
 <section><h2>Rincian produk</h2><table id="tab"></table></section>
 </div>
 </main>
@@ -75,15 +73,7 @@ function render(){
   const ranked=prod.map(([p,a])=>[p,sum(a),a]).sort((x,y)=>y[1]-x[1]);
   bars('top',ranked.slice(0,5));
   kontribusi(data.filter(r=>!$('fT').value||r.t===$('fT').value));
-  bars('trend',group(base,r=>r.b).sort().map(([k,a])=>[label(k),sum(a)]));
-  cek(d);
   $('tab').innerHTML='<tr><th>Produk</th><th>Outlet</th><th>Distribusi</th><th>Omzet ktn/mg</th><th>Rata-rata harga beli</th><th>Rata-rata harga jual</th></tr>'+ranked.map(([p,s,a])=>{const o=new Set(a.map(outlet)).size;return `<tr><td>${esc(p)}</td><td>${o}</td><td>${fmt(o/n*100)}%</td><td>${fmt(s)}</td><td>${avg(a,'hb')}</td><td>${avg(a,'hj')}</td></tr>`}).join('');
-}
-function cek(d){
-  const dobel=group(d,r=>[outlet(r),r.p,r.v,r.g,r.tg].join('|').toLowerCase()).filter(([,a])=>a.length>1).map(([,a])=>[a[0].o,a[0].a,a[0].p,a[0].v,a[0].g,a[0].tg,a.length+' kali']);
-  const kosong=d.filter(r=>r.kosong.length).map(r=>[r.o||'-',r.a,r.p,r.v,r.g,r.tg,r.kosong.join(', ')]);
-  const tabel=(judul,akhir,baris)=>`<p>${judul}: ${baris.length}</p>`+(baris.length?'<table><tr>'+['Outlet','Area','Produk','Varian','Gram','Tanggal',akhir].map(h=>`<th>${h}</th>`).join('')+'</tr>'+baris.map(b=>'<tr>'+b.map(x=>`<td>${esc(x)}</td>`).join('')+'</tr>').join('')+'</table>':'');
-  $('cek').innerHTML=tabel('Baris dobel','Muncul',dobel)+tabel('Baris dengan kolom kosong','Kolom kosong',kosong);
 }
 function periode(d){
   const t=d.map(r=>r.tg.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/)).filter(Boolean).map(m=>new Date(+m[3],m[2]-1,+m[1]).getTime()).sort((a,b)=>a-b);
@@ -93,7 +83,8 @@ function periode(d){
 function kontribusi(a){
   const total=sum(a);
   const baris=group(a,r=>r.a).map(([k,x])=>[k,sum(x)]).sort((x,y)=>y[1]-x[1]);
-  $('area').innerHTML='<tr><th>Area</th><th>Omzet (ktn/minggu)</th><th>Kontribusi</th></tr>'+baris.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${fmt(v)}</td><td class="blok" style="--p:${total?v/total*100:0}%">${total?fmt(v/total*100):0}%</td></tr>`).join('')+`<tr><th>Total</th><th>${fmt(total)}</th><th>${total?100:0}%</th></tr>`;
+  const max=Math.max(1,...baris.map(x=>x[1]));
+  $('area').innerHTML='<div class="kolom">'+baris.map(([k,v])=>`<div><b>${total?fmt(v/total*100):0}%</b><small>${fmt(v)}</small><i style="height:${v/max*200}px"></i><span>${esc(k)}</span></div>`).join('')+'</div>'+`<p>Total: ${fmt(total)} ktn/minggu</p>`;
 }
 function start(){
   const fill=(id,vals,f=x=>x)=>$(id).innerHTML='<option value="">Semua</option>'+vals.map(v=>`<option value="${esc(v)}">${esc(f(v))}</option>`).join('');

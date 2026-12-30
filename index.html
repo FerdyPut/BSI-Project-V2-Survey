@@ -36,7 +36,7 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 1
 <p id="msg">Memuat data…</p>
 <div id="app" hidden>
 <div class="bar">
-<label>Area <select id="fA"></select></label><label>Tipe outlet <select id="fT"></select></label>
+<label>Area <select id="fA"></select></label><label>Tipe outlet <select id="fT"></select></label><label>Brand <select id="fP"></select></label><label>CBP <select id="fC"></select></label><label>Isi per ktn <select id="fI"></select></label><label>Gramatur <select id="fG"></select></label>
 </div>
 <p id="periode"></p>
 <p id="warn"></p>
@@ -80,9 +80,12 @@ const sum=a=>a.reduce((s,r)=>s+r.om,0);
 function group(a,f){const g={};a.forEach(r=>(g[f(r)]??=[]).push(r));return Object.entries(g)}
 function bars(el,list){const max=Math.max(1,...list.map(x=>x[1]));$(el).innerHTML=list.map(([n,v])=>`<div class="row"><span>${esc(n)}</span><span class="track"><i style="width:${v/max*100}%"></i></span><b>${fmt(v)}</b></div>`).join('')||'<p>Tidak ada data.</p>'}
 const avg=(a,k)=>{const v=a.map(r=>r[k]).filter(x=>x>0);return v.length?fmt(Math.round(v.reduce((s,x)=>s+x,0)/v.length)):'-'};
+const norm=x=>String(x).toLowerCase().replace(/\s+/g,' ').trim();
+const saring=[['fP','p'],['fC','cbp'],['fI','isi'],['fG','g']];
+const cocok=r=>saring.every(([id,k])=>!$(id).value||norm(r[k])===$(id).value);
 function render(){
   const base=data.filter(r=>(!$('fA').value||r.a===$('fA').value)&&(!$('fT').value||r.t===$('fT').value));
-  const d=base;
+  const d=base.filter(cocok),semuaToko=new Set(base.map(outlet)).size;
   periode(d);
   const n=new Set(d.map(outlet)).size,prod=group(d,r=>r.p);
   $('kpi').innerHTML=[['Jumlah Toko Jual',n,'Toko'],['Jumlah Produk/Brand Jual',prod.length,'Buah'],['Omzet',fmt(sum(d)),'ktn/minggu']].map(([l,v,u])=>`<div>${l}<b>${v} <small>${u}</small></b></div>`).join('');
@@ -90,8 +93,8 @@ function render(){
   $('warn').textContent=(bad?bad+' baris bersatuan selain Ktn tidak dijumlahkan ke omzet. ':'')+(uniq(d.map(r=>r.b)).length>1?'Data mencakup lebih dari satu bulan: omzet mingguan dari tiap survei dijumlahkan.':'');
   const ranked=prod.map(([p,a])=>[p,sum(a),a]).sort((x,y)=>y[1]-x[1]);
   bars('top',ranked.slice(0,5));
-  kontribusi(data.filter(r=>!$('fT').value||r.t===$('fT').value));
-  detail(d,n);
+  kontribusi(data.filter(r=>(!$('fT').value||r.t===$('fT').value)&&cocok(r)));
+  detail(base,semuaToko);
 }
 function periode(d){
   const t=d.map(r=>r.tg.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/)).filter(Boolean).map(m=>new Date(+m[3],m[2]-1,+m[1]).getTime()).sort((a,b)=>a-b);
@@ -113,12 +116,19 @@ function detail(d,n){
   const total=baris.reduce((s,x)=>s+x.sales,0);
   baris.forEach((x,i)=>x.top=i<5&&x.sales>0);
   if($('urut').value==='rendah')baris.reverse();
-  const kepala='<tr>'+['Produk/Brand','CBP','Gram','Isi Per Karton/ball','Jumlah Toko yang Jual','AV (%)','Omzet (pcs/minggu)'].map(h=>`<th rowspan="2">${h}</th>`).join('')+'<th colspan="2">Rata-rata Harga Beli</th><th colspan="2">Rata-rata Harga Jual</th>'+['Harga Jual/Pcs × Omzet','Harga Jual/Pcs × CBP','Kontribusi Sales','Program Promo'].map(h=>`<th rowspan="2">${h}</th>`).join('')+'</tr><tr><th>Per Ktn</th><th>Per Pcs</th><th>Per Ktn</th><th>Per Pcs</th></tr>';
-  $('tab').innerHTML=kepala+baris.map(x=>`<tr${x.top?' class="top"':''}><td>${esc(x.r.p)}</td><td>${fmt(x.r.cbp)}</td><td>${esc(x.r.g)}</td><td>${esc(x.r.isi)}</td><td>${x.toko}</td><td>${fmt(x.toko/n*100)}%</td><td>${fmt(x.pcs)}</td>${['hb','hbp','hj','hjp'].map(k=>`<td>${rp(rata(x.a,k))}</td>`).join('')}<td>${rp(x.sales)}</td><td>${rp(rata(x.a,'hjp')*x.r.cbp)}</td><td>${total?(x.sales/total*100).toLocaleString('id-ID',{maximumFractionDigits:2}):0}%</td><td class="promo">${daftar(x.a)}</td></tr>`).join('');
+  const tampil=baris.filter(x=>cocok(x.r));
+  const semuaVarian=brand=>{const m=new Map();d.filter(r=>norm(r.p)===norm(brand)&&r.v&&r.v!=='-').forEach(r=>m.set(norm(r.v),r.v));return [...m.values()].sort().join(', ')||'-'};
+  const kepala='<tr>'+['Produk/Brand','CBP','Gram','Isi Per Karton/ball','Jumlah Toko yang Jual','AV (%)','Omzet (pcs/minggu)'].map(h=>`<th rowspan="2">${h}</th>`).join('')+'<th colspan="2">Rata-rata Harga Beli</th><th colspan="2">Rata-rata Harga Jual</th>'+['Harga Jual/Pcs × Omzet','Harga Jual/Pcs × CBP','Kontribusi Sales','Varian','Program Promo'].map(h=>`<th rowspan="2">${h}</th>`).join('')+'</tr><tr><th>Per Ktn</th><th>Per Pcs</th><th>Per Ktn</th><th>Per Pcs</th></tr>';
+  $('tab').innerHTML=kepala+tampil.map(x=>`<tr${x.top?' class="top"':''}><td>${esc(x.r.p)}</td><td>${fmt(x.r.cbp)}</td><td>${esc(x.r.g)}</td><td>${esc(x.r.isi)}</td><td>${x.toko}</td><td>${fmt(x.toko/n*100)}%</td><td>${fmt(x.pcs)}</td>${['hb','hbp','hj','hjp'].map(k=>`<td>${rp(rata(x.a,k))}</td>`).join('')}<td>${rp(x.sales)}</td><td>${rp(rata(x.a,'hjp')*x.r.cbp)}</td><td>${total?(x.sales/total*100).toLocaleString('id-ID',{maximumFractionDigits:2}):0}%</td><td class="promo">${esc(semuaVarian(x.r.p))}</td><td class="promo">${daftar(x.a)}</td></tr>`).join('');
 }
 function start(){
   const fill=(id,vals,f=x=>x)=>$(id).innerHTML='<option value="">Semua</option>'+vals.map(v=>`<option value="${esc(v)}">${esc(f(v))}</option>`).join('');
   fill('fA',uniq(data.map(r=>r.a)));fill('fT',uniq(data.map(r=>r.t)));
+  saring.forEach(([id,k])=>{
+    const m=new Map(data.filter(r=>String(r[k])!=='').map(r=>[norm(r[k]),r[k]]));
+    const isi=[...m].sort((a,b)=>String(a[1]).localeCompare(String(b[1]),'id',{numeric:true}));
+    $(id).innerHTML='<option value="">Semua</option>'+isi.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('');
+  });
   $('app').hidden=false;render();
 }
 // Tempel link CSV dari Google Sheets di antara tanda kutip ini
@@ -147,7 +157,7 @@ async function load(){
   }catch(err){$('msg').textContent='Data belum bisa dimuat. Cek link CSV dan koneksi internet. '+err.message}
 }
 $('reload').onclick=load;
-['fA','fT','urut'].forEach(i=>$(i).onchange=render);
+['fA','fT','fP','fC','fI','fG','urut'].forEach(i=>$(i).onchange=render);
 load();
 </script>
 </body>

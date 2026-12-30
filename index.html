@@ -20,6 +20,7 @@ section{background:var(--card);padding:14px;margin:14px 0;border-radius:8px;over
 .track i{display:block;height:16px;background:var(--acc);border-radius:2px}
 table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
 #periode{display:inline-block;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:8px;padding:10px 16px;margin:0 0 4px;font-weight:600}
+td.blok{width:45%;min-width:140px;text-align:left;font-weight:600;background:linear-gradient(90deg,color-mix(in srgb,var(--acc) 40%,transparent) var(--p),transparent var(--p))}
 #warn{color:var(--hot)}[hidden]{display:none!important}
 </style>
 </head>
@@ -92,7 +93,7 @@ function periode(d){
 function kontribusi(a){
   const total=sum(a);
   const baris=group(a,r=>r.a).map(([k,x])=>[k,sum(x)]).sort((x,y)=>y[1]-x[1]);
-  $('area').innerHTML='<tr><th>Area</th><th>Omzet (ktn/minggu)</th><th>Kontribusi</th></tr>'+baris.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${fmt(v)}</td><td>${total?fmt(v/total*100):0}%</td></tr>`).join('')+`<tr><th>Total</th><th>${fmt(total)}</th><th>${total?100:0}%</th></tr>`;
+  $('area').innerHTML='<tr><th>Area</th><th>Omzet (ktn/minggu)</th><th>Kontribusi</th></tr>'+baris.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${fmt(v)}</td><td class="blok" style="--p:${total?v/total*100:0}%">${total?fmt(v/total*100):0}%</td></tr>`).join('')+`<tr><th>Total</th><th>${fmt(total)}</th><th>${total?100:0}%</th></tr>`;
 }
 function start(){
   const fill=(id,vals,f=x=>x)=>$(id).innerHTML='<option value="">Semua</option>'+vals.map(v=>`<option value="${esc(v)}">${esc(f(v))}</option>`).join('');

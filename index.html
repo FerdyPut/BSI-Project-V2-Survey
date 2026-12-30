@@ -6,13 +6,15 @@
 <meta name="claude:search" content="Dashboard survei outlet snack dari file Excel. Unggah file, lalu saring berdasarkan bulan, area, dan tipe outlet untuk melihat omzet karton per minggu, distribusi produk, dan harga.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <!-- INI STYLE -->
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0);padding-bottom:env(safe-area-inset-bottom,0);--bg:#eef2f4;--card:#fff;--ink:#14232e;--mut:#566975;--line:#cfdae0;--acc:#0b6e8a;--hot:#c62f5c;color-scheme:light}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1a21;--card:#17252e;--ink:#e8f0f3;--mut:#9fb2bd;--line:#2d414d;--acc:#52bcd6;--hot:#f0769a;color-scheme:dark}}
 :root[data-theme=dark]{--bg:#0f1a21;--card:#17252e;--ink:#e8f0f3;--mut:#9fb2bd;--line:#2d414d;--acc:#52bcd6;--hot:#f0769a;color-scheme:dark}
 *{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
-main{width:75%;margin:auto;padding:20px 14px}@media(max-width:900px){main{width:100%}}h1{margin:0 0 4px}h2{font-size:1.05rem;margin:0 0 10px}p{margin:4px 0;color:var(--mut)}
+.tata{display:flex;gap:8px;width:85%;margin:auto}nav{width:190px;flex-shrink:0;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;align-self:flex-start;padding:20px 0}nav button{font:inherit;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}nav button.aktif{background:var(--acc);border-color:var(--acc);color:var(--card);font-weight:700}main{flex:1;min-width:0;padding:20px 14px}#peta{height:65vh;border-radius:8px;z-index:0;margin-top:8px}@media(max-width:900px){.tata{flex-direction:column;width:100%}nav{position:static;width:100%;flex-direction:row;padding:10px 14px 0}}h1{margin:0 0 4px}h2{font-size:1.05rem;margin:0 0 10px}p{margin:4px 0;color:var(--mut)}
 .bar,.kpi{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0}select,input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px;max-width:100%}
 .kpi div{flex:1;min-width:130px;border-top:3px solid var(--acc);background:var(--card);padding:10px}.kpi b{display:block;font-size:1.7rem}.kpi small{font-size:.9rem;font-weight:400;color:var(--mut)}
 section{background:var(--card);padding:14px;margin:14px 0;border-radius:8px;overflow-x:auto}
@@ -32,6 +34,8 @@ summary{cursor:pointer;font-weight:700;font-size:1.05rem}.chip{width:220px;max-w
 </head>
 <!-- INI HTML -->
 <body>
+<div class="tata">
+<nav><button type="button" id="m1" class="aktif">Detail AV 4P All</button><button type="button" id="m2">Map Toko Omset</button></nav>
 <main>
 <h1>Dashboard 4P Survey</h1>
 <p>Survey 4P ini digunakan untuk mengumpulkan data tentang performa penjualan produk di berbagai area, terutama terkait availability dan penjualan. </p>
@@ -43,12 +47,16 @@ summary{cursor:pointer;font-weight:700;font-size:1.05rem}.chip{width:220px;max-w
 </div>
 <p id="periode"></p>
 <p id="warn"></p>
+<div id="hal1">
 <div class="kpi" id="kpi"></div>
 <section><h2>Top 5 Produk/Brand Berdasarkan Omzet (ktn/minggu)</h2><div id="top"></div></section>
 <section><h2>Kontribusi Omzet (karton/minggu) Tertinggi Seluruh Area</h2><div id="area"></div></section>
 <section><details><summary>Detail AV Produk 4P All</summary><div class="bar"><details class="chip" id="fP"><summary class="judul">Brand</summary><input type="search" placeholder="Cari Brand" aria-label="Cari Brand"> <button type="button" data-semua="1">Select all</button> <button type="button" data-semua="">Unselect all</button><div></div></details><details class="chip" id="fC"><summary class="judul">CBP</summary><input type="search" placeholder="Cari CBP" aria-label="Cari CBP"> <button type="button" data-semua="1">Select all</button> <button type="button" data-semua="">Unselect all</button><div></div></details><details class="chip" id="fI"><summary class="judul">Isi per ktn</summary><input type="search" placeholder="Cari Isi per ktn" aria-label="Cari Isi per ktn"> <button type="button" data-semua="1">Select all</button> <button type="button" data-semua="">Unselect all</button><div></div></details><details class="chip" id="fG"><summary class="judul">Gramatur</summary><input type="search" placeholder="Cari Gramatur" aria-label="Cari Gramatur"> <button type="button" data-semua="1">Select all</button> <button type="button" data-semua="">Unselect all</button><div></div></details></div><p><label>Urutkan kontribusi sales <select id="urut"><option value="tinggi">Tertinggi ke terendah</option><option value="rendah">Terendah ke tertinggi</option></select></label> Baris merah: 5 kontribusi tertinggi.</p><div class="gulung"><table id="tab" class="det"></table></div></details></section>
 </div>
+<div id="hal2" hidden><section><h2>Map Toko Omset (pcs/minggu)</h2><p>Klik lingkaran area untuk melihat 5 toko tertinggi.</p><div id="peta"></div><p id="hilang"></p><div id="toko"></div></section></div>
+</div>
 </main>
+</div>
 <script>
 const $=id=>document.getElementById(id);
 let data=[];
@@ -92,6 +100,7 @@ function render(){
   const base=data.filter(r=>(!$('fA').value||r.a===$('fA').value)&&(!$('fT').value||r.t===$('fT').value));
   const d=base;
   periode(d);
+  terakhir=d;peta();
   const n=new Set(d.map(outlet)).size,prod=group(d,r=>r.p);
   $('kpi').innerHTML=[['Jumlah Toko Jual',n,'Toko'],['Jumlah Produk/Brand Jual',prod.length,'Buah'],['Omzet',fmt(sum(d)),'ktn/minggu']].map(([l,v,u])=>`<div>${l}<b>${v} <small>${u}</small></b></div>`).join('');
   const bad=d.filter(r=>!r.ktn).length;
@@ -133,6 +142,38 @@ function detail(d,n){
   };
   $('tab').innerHTML=isiTabel(semua);
 }
+const KOTA={'jakarta':[-6.2,106.82],'bogor':[-6.6,106.8],'depok':[-6.4,106.82],'tangerang':[-6.18,106.63],'bekasi':[-6.24,106.99],'bandung':[-6.91,107.61],'cirebon':[-6.73,108.55],'tasikmalaya':[-7.33,108.22],'sukabumi':[-6.92,106.93],'karawang':[-6.3,107.3],'serang':[-6.12,106.15],'semarang':[-6.99,110.42],'solo':[-7.57,110.82],'surakarta':[-7.57,110.82],'yogyakarta':[-7.8,110.37],'jogja':[-7.8,110.37],'tegal':[-6.87,109.14],'purwokerto':[-7.43,109.25],'pekalongan':[-6.89,109.68],'kudus':[-6.8,110.84],'magelang':[-7.47,110.22],'surabaya':[-7.26,112.75],'sidoarjo':[-7.45,112.72],'gresik':[-7.16,112.65],'malang':[-7.98,112.63],'kediri':[-7.82,112.01],'madiun':[-7.63,111.52],'jember':[-8.17,113.7],'banyuwangi':[-8.22,114.37],'pamekasan':[-7.16,113.48],'madura':[-7.05,113.3],'denpasar':[-8.65,115.22],'bali':[-8.65,115.22],'mataram':[-8.58,116.12],'kupang':[-10.18,123.6],'medan':[3.59,98.67],'padang':[-0.95,100.35],'pekanbaru':[0.51,101.45],'jambi':[-1.61,103.61],'palembang':[-2.99,104.76],'bengkulu':[-3.8,102.27],'lampung':[-5.43,105.26],'bandar lampung':[-5.43,105.26],'batam':[1.13,104.05],'aceh':[5.55,95.32],'banda aceh':[5.55,95.32],'pontianak':[-0.03,109.34],'banjarmasin':[-3.32,114.59],'palangkaraya':[-2.21,113.92],'samarinda':[-0.5,117.15],'balikpapan':[-1.27,116.83],'makassar':[-5.15,119.43],'parepare':[-4.01,119.62],'palopo':[-2.99,120.2],'kendari':[-3.99,122.51],'palu':[-0.9,119.87],'gorontalo':[0.54,123.06],'manado':[1.47,124.84],'ambon':[-3.7,128.18],'jayapura':[-2.53,140.7],'sorong':[-0.88,131.25]};
+let terakhir=[],petaL,lapis,areaDipilih='';
+const total=a=>a.reduce((s,r)=>s+r.pcs,0);
+function lima(){
+  const a=terakhir.filter(r=>r.a===areaDipilih);
+  if(!a.length){$('toko').innerHTML='';return}
+  const t=group(a,outlet).map(([,x])=>[x[0].o,x[0].al,total(x)]).sort((x,y)=>y[2]-x[2]).slice(0,5);
+  $('toko').innerHTML=`<h2>5 toko tertinggi di ${esc(areaDipilih)}</h2><table><tr><th>Toko</th><th>Alamat</th><th>Omset (pcs/minggu)</th></tr>${t.map(x=>`<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td><td>${fmt(x[2])}</td></tr>`).join('')}</table>`;
+}
+function peta(){
+  if($('hal2').hidden)return;
+  lima();
+  if(typeof L==='undefined'){$('hilang').textContent='Peta belum bisa dimuat. Cek koneksi internet.';return}
+  if(!petaL){
+    petaL=L.map('peta').setView([-2.5,118],5);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(petaL);
+    lapis=L.layerGroup().addTo(petaL);
+  }
+  petaL.invalidateSize();lapis.clearLayers();
+  const area=group(terakhir,r=>r.a).map(([k,x])=>[k,total(x)]).sort((x,y)=>y[1]-x[1]),max=Math.max(1,...area.map(x=>x[1])),tanpa=[];
+  area.forEach(([k,v])=>{
+    const pos=KOTA[k.toLowerCase().trim()];
+    if(!pos){tanpa.push(k);return}
+    L.circleMarker(pos,{radius:6+22*Math.sqrt(v/max),color:'#0b6e8a',weight:2,fillOpacity:.45}).bindTooltip(esc(k)+': '+fmt(v)+' pcs/minggu').on('click',()=>{areaDipilih=k;lima()}).addTo(lapis);
+  });
+  $('hilang').textContent=tanpa.length?'Belum ada titik di peta untuk: '+tanpa.join(', '):'';
+}
+[['m1',false],['m2',true]].forEach(([id,keMap])=>$(id).onclick=()=>{
+  $('hal1').hidden=keMap;$('hal2').hidden=!keMap;
+  $('m1').classList.toggle('aktif',!keMap);$('m2').classList.toggle('aktif',keMap);
+  peta();
+});
 function start(){
   const fill=(id,vals,f=x=>x)=>$(id).innerHTML='<option value="">Semua</option>'+vals.map(v=>`<option value="${esc(v)}">${esc(f(v))}</option>`).join('');
   fill('fA',uniq(data.map(r=>r.a)));fill('fT',uniq(data.map(r=>r.t)));

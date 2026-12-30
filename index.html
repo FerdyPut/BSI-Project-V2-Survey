@@ -180,7 +180,8 @@ function centang(id,nilai){$(id).querySelectorAll('input').forEach(i=>i.checked=
 function perintah(t){
   if(!data.length)return 'Data belum dimuat.';
   if(/reset|hapus filter|semua data/.test(t)){$('fA').value='';$('fT').value='';saring.forEach(([id])=>centang(id,null));areaDipilih='';render();return 'Semua filter dikosongkan.'}
-  const area=uniq(data.map(r=>r.a)).find(a=>t.includes(a.toLowerCase()));
+  t=t.replace(/\b(jogja|jogjakarta|yogya)\b/g,'yogyakarta').replace(/\bsurakarta\b/g,'solo');
+  const area=uniq(data.map(r=>r.a)).find(a=>t.includes(a.toLowerCase())||(a.toLowerCase()==='jogja'&&t.includes('yogyakarta')));
   const brand=uniq(data.map(r=>r.p)).sort((a,b)=>b.length-a.length).find(p=>t.includes(norm(p)));
   const cbp=(t.match(/(?:cbp|harga)\s*([\d.]+)/)||[])[1];
   if(brand||cbp){
@@ -199,20 +200,33 @@ function perintah(t){
     bukaHal(true);
     const pos=KOTA[areaDipilih.toLowerCase()];
     if(petaL&&pos)petaL.setView(pos,8);
-    return (area?'Area ':'Omset '+(rendah?'terendah':'tertinggi')+': ')+areaDipilih+', '+fmt(total(terakhir.filter(r=>r.a===areaDipilih)))+' pcs/minggu.';
+    const isi=terakhir.filter(r=>r.a===areaDipilih);
+    const toko=group(isi,outlet).map(([,a])=>[a[0].o,total(a)]).sort((x,y)=>rendah&&area?x[1]-y[1]:y[1]-x[1])[0];
+    if(!toko)return 'Belum ada data untuk '+areaDipilih+'.';
+    const nama=toko[0].replace(/^tk\.?\s*/i,'');
+    if(area)return 'Omset '+(rendah?'terendah':'tertinggi')+' di '+areaDipilih+' ada di toko '+nama+', sebesar '+fmt(toko[1])+' pcs per minggu.';
+    return 'Area dengan omset '+(rendah?'terendah':'tertinggi')+' adalah '+areaDipilih+', sebesar '+fmt(total(isi))+' pcs per minggu. Toko teratasnya toko '+nama+', sebesar '+fmt(toko[1])+' pcs per minggu.';
   }
   if(/detail|tabel/.test(t)){bukaHal(false);return 'Membuka detail.'}
   return 'Perintah belum dikenali.';
 }
 const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec,nyala=false,tunggu=0;
+function bicara(teks){
+  if(!window.speechSynthesis)return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(teks);u.lang='id-ID';
+  speechSynthesis.speak(u);
+}
 function dengar(teks){
   const t=teks.toLowerCase(),m=t.match(/(?:halo|hallo|helo|hello)\s*(?:dashboard|dasbor|dasboard)/);
   if(!m&&Date.now()>tunggu)return;
   const sisa=(m?t.slice(m.index+m[0].length):t).trim();
   if(!sisa){tunggu=Date.now()+8000;$('suara').textContent='Ya, silakan sebutkan perintahnya.';return}
   tunggu=0;
-  $('suara').textContent='“'+sisa+'” → '+perintah(sisa);
+  const jawab=perintah(sisa);
+  $('suara').textContent='“'+sisa+'” → '+jawab;
+  bicara(jawab);
 }
 function aturMic(on){
   if(!Rec){$('suara').textContent='Browser ini belum mendukung suara. Coba Chrome.';return}

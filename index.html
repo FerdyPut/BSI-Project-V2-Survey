@@ -32,7 +32,7 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 1
 <p id="msg">Memuat data…</p>
 <div id="app" hidden>
 <div class="bar">
-<label>Area <select id="fA"></select></label><label>Tipe outlet <select id="fT"></select></label><label>Surveyor <select id="fS"></select></label><label>Produk <select id="fP"></select></label>
+<label>Area <select id="fA"></select></label><label>Tipe outlet <select id="fT"></select></label>
 </div>
 <p id="periode"></p>
 <p id="warn"></p>
@@ -64,11 +64,10 @@ function group(a,f){const g={};a.forEach(r=>(g[f(r)]??=[]).push(r));return Objec
 function bars(el,list){const max=Math.max(1,...list.map(x=>x[1]));$(el).innerHTML=list.map(([n,v])=>`<div class="row"><span>${esc(n)}</span><span class="track"><i style="width:${v/max*100}%"></i></span><b>${fmt(v)}</b></div>`).join('')||'<p>Tidak ada data.</p>'}
 const avg=(a,k)=>{const v=a.map(r=>r[k]).filter(x=>x>0);return v.length?fmt(Math.round(v.reduce((s,x)=>s+x,0)/v.length)):'-'};
 function render(){
-  const tanpaProduk=data.filter(r=>(!$('fA').value||r.a===$('fA').value)&&(!$('fT').value||r.t===$('fT').value)&&(!$('fS').value||r.sv===$('fS').value));
-  const base=tanpaProduk.filter(r=>!$('fP').value||r.p===$('fP').value);
+  const base=data.filter(r=>(!$('fA').value||r.a===$('fA').value)&&(!$('fT').value||r.t===$('fT').value));
   const d=base;
   periode(d);
-  const n=new Set(d.map(outlet)).size,total=new Set(tanpaProduk.map(outlet)).size,prod=group(d,r=>r.p);
+  const n=new Set(d.map(outlet)).size,prod=group(d,r=>r.p);
   $('kpi').innerHTML=[['Jumlah Toko Jual',n,'Toko'],['Jumlah Produk/Brand Jual',prod.length,'Buah'],['Omzet',fmt(sum(d)),'ktn/minggu']].map(([l,v,u])=>`<div>${l}<b>${v} <small>${u}</small></b></div>`).join('');
   const bad=d.filter(r=>!r.ktn).length;
   $('warn').textContent=(bad?bad+' baris bersatuan selain Ktn tidak dijumlahkan ke omzet. ':'')+(uniq(d.map(r=>r.b)).length>1?'Data mencakup lebih dari satu bulan: omzet mingguan dari tiap survei dijumlahkan.':'');
@@ -77,7 +76,7 @@ function render(){
   bars('area',group(d,r=>r.a).map(([k,a])=>[k,sum(a)]));
   bars('trend',group(base,r=>r.b).sort().map(([k,a])=>[label(k),sum(a)]));
   cek(d);
-  $('tab').innerHTML='<tr><th>Produk</th><th>Outlet</th><th>Distribusi</th><th>Omzet ktn/mg</th><th>Rata-rata harga beli</th><th>Rata-rata harga jual</th></tr>'+ranked.map(([p,s,a])=>{const o=new Set(a.map(outlet)).size;return `<tr><td>${esc(p)}</td><td>${o}</td><td>${fmt(o/total*100)}%</td><td>${fmt(s)}</td><td>${avg(a,'hb')}</td><td>${avg(a,'hj')}</td></tr>`}).join('');
+  $('tab').innerHTML='<tr><th>Produk</th><th>Outlet</th><th>Distribusi</th><th>Omzet ktn/mg</th><th>Rata-rata harga beli</th><th>Rata-rata harga jual</th></tr>'+ranked.map(([p,s,a])=>{const o=new Set(a.map(outlet)).size;return `<tr><td>${esc(p)}</td><td>${o}</td><td>${fmt(o/n*100)}%</td><td>${fmt(s)}</td><td>${avg(a,'hb')}</td><td>${avg(a,'hj')}</td></tr>`}).join('');
 }
 function cek(d){
   const dobel=group(d,r=>[outlet(r),r.p,r.v,r.g,r.tg].join('|').toLowerCase()).filter(([,a])=>a.length>1).map(([,a])=>[a[0].o,a[0].a,a[0].p,a[0].v,a[0].g,a[0].tg,a.length+' kali']);
@@ -92,7 +91,7 @@ function periode(d){
 }
 function start(){
   const fill=(id,vals,f=x=>x)=>$(id).innerHTML='<option value="">Semua</option>'+vals.map(v=>`<option value="${esc(v)}">${esc(f(v))}</option>`).join('');
-  fill('fA',uniq(data.map(r=>r.a)));fill('fT',uniq(data.map(r=>r.t)));fill('fS',uniq(data.map(r=>r.sv)));fill('fP',uniq(data.map(r=>r.p)));
+  fill('fA',uniq(data.map(r=>r.a)));fill('fT',uniq(data.map(r=>r.t)));
   $('app').hidden=false;render();
 }
 // Tempel link CSV dari Google Sheets di antara tanda kutip ini
@@ -117,7 +116,7 @@ async function load(){
   }catch(err){$('msg').textContent='Data belum bisa dimuat. Cek link CSV dan koneksi internet. '+err.message}
 }
 $('reload').onclick=load;
-['fA','fT','fS','fP'].forEach(i=>$(i).onchange=render);
+['fA','fT'].forEach(i=>$(i).onchange=render);
 load();
 </script>
 </body>

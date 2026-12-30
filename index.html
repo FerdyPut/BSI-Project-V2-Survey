@@ -21,9 +21,10 @@ section{background:var(--card);padding:14px;margin:14px 0;border-radius:8px;over
 table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
 #periode{display:inline-block;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:8px;padding:10px 16px;margin:0 0 4px;font-weight:600}
 .kolom{display:flex;align-items:flex-end;gap:6px;overflow-x:auto}.kolom div{flex:1;min-width:64px;display:flex;flex-direction:column;align-items:center;font-size:.82rem}.kolom small{color:var(--mut)}.kolom i{display:block;width:70%;background:var(--acc);border-radius:3px 3px 0 0}.kolom span{border-top:1px solid var(--line);width:100%;text-align:center;padding-top:4px}
-#tab th{text-align:center}
-#tab td.promo{text-align:left;white-space:normal;min-width:220px}#tab ul{margin:0;padding-left:18px}
-#tab tr.top td{background:color-mix(in srgb,#e11d2e 35%,transparent)}
+.geser{overflow-x:auto;margin-bottom:18px}.det tr.total>*{font-weight:700;border-top:2px solid var(--ink)}
+.det th{text-align:center}
+.det td.promo{text-align:left;white-space:normal;min-width:220px}.det ul{margin:0;padding-left:18px}
+.det tr.top td{background:color-mix(in srgb,#e11d2e 35%,transparent)}
 #warn{color:var(--hot)}[hidden]{display:none!important}
 </style>
 </head>
@@ -36,14 +37,15 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 1
 <p id="msg">Memuat data…</p>
 <div id="app" hidden>
 <div class="bar">
-<label>Area <select id="fA"></select></label><label>Tipe outlet <select id="fT"></select></label><label>Brand <select id="fP"></select></label><label>CBP <select id="fC"></select></label><label>Isi per ktn <select id="fI"></select></label><label>Gramatur <select id="fG"></select></label>
+<label>Area <select id="fA"></select></label><label>Tipe outlet <select id="fT"></select></label>
 </div>
 <p id="periode"></p>
 <p id="warn"></p>
 <div class="kpi" id="kpi"></div>
 <section><h2>Top 5 Produk/Brand Berdasarkan Omzet (ktn/minggu)</h2><div id="top"></div></section>
 <section><h2>Kontribusi Omzet (karton/minggu) Tertinggi Seluruh Area</h2><div id="area"></div></section>
-<section><h2>Detail AV Produk 4P</h2><p><label>Urutkan kontribusi sales <select id="urut"><option value="tinggi">Tertinggi ke terendah</option><option value="rendah">Terendah ke tertinggi</option></select></label> Baris merah: 5 kontribusi tertinggi.</p><table id="tab"></table></section>
+<section><h2>Detail AV Produk 4P All</h2><div class="bar"><label>Brand <select id="fP"></select></label><label>CBP <select id="fC"></select></label><label>Isi per ktn <select id="fI"></select></label><label>Gramatur <select id="fG"></select></label></div><p><label>Urutkan kontribusi sales <select id="urut"><option value="tinggi">Tertinggi ke terendah</option><option value="rendah">Terendah ke tertinggi</option></select></label> Baris merah: 5 kontribusi tertinggi.</p><table id="tab" class="det"></table></section>
+<section><h2>Detail AV Produk 4P Breakdown CBP</h2><p>Kontribusi dan 5 tertinggi dihitung di dalam CBP masing-masing.</p><div id="pecah"></div></section>
 </div>
 </main>
 <script>
@@ -85,7 +87,7 @@ const saring=[['fP','p'],['fC','cbp'],['fI','isi'],['fG','g']];
 const cocok=r=>saring.every(([id,k])=>!$(id).value||norm(r[k])===$(id).value);
 function render(){
   const base=data.filter(r=>(!$('fA').value||r.a===$('fA').value)&&(!$('fT').value||r.t===$('fT').value));
-  const d=base.filter(cocok),semuaToko=new Set(base.map(outlet)).size;
+  const d=base;
   periode(d);
   const n=new Set(d.map(outlet)).size,prod=group(d,r=>r.p);
   $('kpi').innerHTML=[['Jumlah Toko Jual',n,'Toko'],['Jumlah Produk/Brand Jual',prod.length,'Buah'],['Omzet',fmt(sum(d)),'ktn/minggu']].map(([l,v,u])=>`<div>${l}<b>${v} <small>${u}</small></b></div>`).join('');
@@ -93,8 +95,8 @@ function render(){
   $('warn').textContent=(bad?bad+' baris bersatuan selain Ktn tidak dijumlahkan ke omzet. ':'')+(uniq(d.map(r=>r.b)).length>1?'Data mencakup lebih dari satu bulan: omzet mingguan dari tiap survei dijumlahkan.':'');
   const ranked=prod.map(([p,a])=>[p,sum(a),a]).sort((x,y)=>y[1]-x[1]);
   bars('top',ranked.slice(0,5));
-  kontribusi(data.filter(r=>(!$('fT').value||r.t===$('fT').value)&&cocok(r)));
-  detail(base,semuaToko);
+  kontribusi(data.filter(r=>(!$('fT').value||r.t===$('fT').value)));
+  detail(d,n);
 }
 function periode(d){
   const t=d.map(r=>r.tg.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/)).filter(Boolean).map(m=>new Date(+m[3],m[2]-1,+m[1]).getTime()).sort((a,b)=>a-b);
@@ -108,18 +110,26 @@ function kontribusi(a){
   $('area').innerHTML='<div class="kolom">'+baris.map(([k,v])=>`<div><b>${total?fmt(v/total*100):0}%</b><small>${fmt(v)}</small><i style="height:${v/max*200}px"></i><span>${esc(k)}</span></div>`).join('')+'</div>'+`<p>Total: ${fmt(total)} ktn/minggu</p>`;
 }
 function detail(d,n){
-  const rapi=x=>x.toLowerCase().replace(/\s+/g,' ');
+  const rapi=x=>x.toLowerCase().replace(/\s+/g,' ').trim();
   const rp=x=>x>0?'Rp '+Math.round(x).toLocaleString('id-ID'):'-';
+  const persen=(x,t)=>t?(x/t*100).toLocaleString('id-ID',{maximumFractionDigits:2})+'%':'0%';
   const rata=(a,k)=>{const v=a.map(r=>r[k]).filter(x=>x>0);return v.length?v.reduce((s,x)=>s+x,0)/v.length:0};
+  const jumlah=(a,k)=>a.reduce((s,x)=>s+x[k],0);
   const daftar=a=>{const m=new Map();a.flatMap(r=>r.pr.split(/[\n;]+/)).map(x=>x.trim()).filter(x=>x&&x!=='-').forEach(x=>m.set(rapi(x),x));return m.size?'<ul>'+[...m.values()].sort().map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>':'-'};
-  const baris=group(d,r=>[rapi(r.p),r.cbp,rapi(r.g),rapi(r.isi)].join('|')).map(([,a])=>({a,r:a[0],toko:new Set(a.map(outlet)).size,pcs:a.reduce((s,r)=>s+r.pcs,0),sales:a.reduce((s,r)=>s+r.hjp*r.pcs,0)})).sort((x,y)=>y.sales-x.sales);
-  const total=baris.reduce((s,x)=>s+x.sales,0);
-  baris.forEach((x,i)=>x.top=i<5&&x.sales>0);
-  if($('urut').value==='rendah')baris.reverse();
-  const tampil=baris.filter(x=>cocok(x.r));
-  const semuaVarian=brand=>{const m=new Map();d.filter(r=>norm(r.p)===norm(brand)&&r.v&&r.v!=='-').forEach(r=>m.set(norm(r.v),r.v));return [...m.values()].sort().join(', ')||'-'};
+  const varian=brand=>{const m=new Map();d.filter(r=>rapi(r.p)===rapi(brand)&&r.v&&r.v!=='-').forEach(r=>m.set(rapi(r.v),r.v));return [...m.values()].sort().join(', ')||'-'};
+  const semua=group(d,r=>[rapi(r.p),r.cbp,rapi(r.g),rapi(r.isi)].join('|')).map(([,a])=>{const r=a[0];return{a,r,toko:new Set(a.map(outlet)).size,pcs:a.reduce((s,x)=>s+x.pcs,0),sales:a.reduce((s,x)=>s+x.hjp*x.pcs,0),xcbp:rata(a,'hjp')*r.cbp}});
   const kepala='<tr>'+['Produk/Brand','CBP','Gram','Isi Per Karton/ball','Jumlah Toko yang Jual','AV (%)','Omzet (pcs/minggu)'].map(h=>`<th rowspan="2">${h}</th>`).join('')+'<th colspan="2">Rata-rata Harga Beli</th><th colspan="2">Rata-rata Harga Jual</th>'+['Harga Jual/Pcs × Omzet','Harga Jual/Pcs × CBP','Kontribusi Sales','Varian','Program Promo'].map(h=>`<th rowspan="2">${h}</th>`).join('')+'</tr><tr><th>Per Ktn</th><th>Per Pcs</th><th>Per Ktn</th><th>Per Pcs</th></tr>';
-  $('tab').innerHTML=kepala+tampil.map(x=>`<tr${x.top?' class="top"':''}><td>${esc(x.r.p)}</td><td>${fmt(x.r.cbp)}</td><td>${esc(x.r.g)}</td><td>${esc(x.r.isi)}</td><td>${x.toko}</td><td>${fmt(x.toko/n*100)}%</td><td>${fmt(x.pcs)}</td>${['hb','hbp','hj','hjp'].map(k=>`<td>${rp(rata(x.a,k))}</td>`).join('')}<td>${rp(x.sales)}</td><td>${rp(rata(x.a,'hjp')*x.r.cbp)}</td><td>${total?(x.sales/total*100).toLocaleString('id-ID',{maximumFractionDigits:2}):0}%</td><td class="promo">${esc(semuaVarian(x.r.p))}</td><td class="promo">${daftar(x.a)}</td></tr>`).join('');
+  const isiTabel=kelompok=>{
+    const urut=[...kelompok].sort((x,y)=>y.sales-x.sales),total=jumlah(urut,'sales');
+    const top=new Set(urut.slice(0,5).filter(x=>x.sales>0));
+    if($('urut').value==='rendah')urut.reverse();
+    const tampil=urut.filter(x=>cocok(x.r));
+    if(!tampil.length)return kepala+'<tr><td colspan="16">Tidak ada data.</td></tr>';
+    return kepala+tampil.map(x=>`<tr${top.has(x)?' class="top"':''}><td>${esc(x.r.p)}</td><td>${fmt(x.r.cbp)}</td><td>${esc(x.r.g)}</td><td>${esc(x.r.isi)}</td><td>${x.toko}</td><td>${fmt(x.toko/n*100)}%</td><td>${fmt(x.pcs)}</td>${['hb','hbp','hj','hjp'].map(k=>`<td>${rp(rata(x.a,k))}</td>`).join('')}<td>${rp(x.sales)}</td><td>${rp(x.xcbp)}</td><td>${persen(x.sales,total)}</td><td class="promo">${esc(varian(x.r.p))}</td><td class="promo">${daftar(x.a)}</td></tr>`).join('')
+      +`<tr class="total"><th colspan="11">Total</th><td>${rp(jumlah(tampil,'sales'))}</td><td>${rp(jumlah(tampil,'xcbp'))}</td><td>${persen(jumlah(tampil,'sales'),total)}</td><td colspan="2"></td></tr>`;
+  };
+  $('tab').innerHTML=isiTabel(semua);
+  $('pecah').innerHTML=group(semua,x=>x.r.cbp).sort((a,b)=>a[0]-b[0]).filter(([,k])=>k.some(x=>cocok(x.r))).map(([c,k])=>`<h2>CBP ${fmt(+c)}</h2><div class="geser"><table class="det">${isiTabel(k)}</table></div>`).join('')||'<p>Tidak ada data.</p>';
 }
 function start(){
   const fill=(id,vals,f=x=>x)=>$(id).innerHTML='<option value="">Semua</option>'+vals.map(v=>`<option value="${esc(v)}">${esc(f(v))}</option>`).join('');

@@ -37,8 +37,8 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 1
 <p id="periode"></p>
 <p id="warn"></p>
 <div class="kpi" id="kpi"></div>
-<section><h2>5 produk dengan omzet tertinggi (karton per minggu)</h2><div id="top"></div></section>
-<section><h2>Omzet per area</h2><div id="area"></div></section>
+<section><h2>Top 5 Produk/Brand Berdasarkan Omzet (ktn/minggu)</h2><div id="top"></div></section>
+<section><h2>Kontribusi Omzet (karton/minggu) Tertinggi Seluruh Area</h2><table id="area"></table></section>
 <section><h2>Tren per bulan (mengikuti semua filter)</h2><div id="trend"></div></section>
 <section><h2>Cek data (mengikuti filter)</h2><div id="cek"></div></section>
 <section><h2>Rincian produk</h2><table id="tab"></table></section>
@@ -73,7 +73,7 @@ function render(){
   $('warn').textContent=(bad?bad+' baris bersatuan selain Ktn tidak dijumlahkan ke omzet. ':'')+(uniq(d.map(r=>r.b)).length>1?'Data mencakup lebih dari satu bulan: omzet mingguan dari tiap survei dijumlahkan.':'');
   const ranked=prod.map(([p,a])=>[p,sum(a),a]).sort((x,y)=>y[1]-x[1]);
   bars('top',ranked.slice(0,5));
-  bars('area',group(d,r=>r.a).map(([k,a])=>[k,sum(a)]));
+  kontribusi(data.filter(r=>!$('fT').value||r.t===$('fT').value));
   bars('trend',group(base,r=>r.b).sort().map(([k,a])=>[label(k),sum(a)]));
   cek(d);
   $('tab').innerHTML='<tr><th>Produk</th><th>Outlet</th><th>Distribusi</th><th>Omzet ktn/mg</th><th>Rata-rata harga beli</th><th>Rata-rata harga jual</th></tr>'+ranked.map(([p,s,a])=>{const o=new Set(a.map(outlet)).size;return `<tr><td>${esc(p)}</td><td>${o}</td><td>${fmt(o/n*100)}%</td><td>${fmt(s)}</td><td>${avg(a,'hb')}</td><td>${avg(a,'hj')}</td></tr>`}).join('');
@@ -88,6 +88,11 @@ function periode(d){
   const t=d.map(r=>r.tg.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/)).filter(Boolean).map(m=>new Date(+m[3],m[2]-1,+m[1]).getTime()).sort((a,b)=>a-b);
   const f=x=>new Date(x).toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'});
   $('periode').textContent=t.length?'Bulan dalam survei ini: '+f(t[0])+' sampai '+f(t[t.length-1]):'Tanggal survei belum tersedia.';
+}
+function kontribusi(a){
+  const total=sum(a);
+  const baris=group(a,r=>r.a).map(([k,x])=>[k,sum(x)]).sort((x,y)=>y[1]-x[1]);
+  $('area').innerHTML='<tr><th>Area</th><th>Omzet (ktn/minggu)</th><th>Kontribusi</th></tr>'+baris.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${fmt(v)}</td><td>${total?fmt(v/total*100):0}%</td></tr>`).join('')+`<tr><th>Total</th><th>${fmt(total)}</th><th>${total?100:0}%</th></tr>`;
 }
 function start(){
   const fill=(id,vals,f=x=>x)=>$(id).innerHTML='<option value="">Semua</option>'+vals.map(v=>`<option value="${esc(v)}">${esc(f(v))}</option>`).join('');

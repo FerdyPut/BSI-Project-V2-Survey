@@ -29,13 +29,14 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 1
 .det tr.top td{background:color-mix(in srgb,#e11d2e 35%,transparent)}
 summary{cursor:pointer;font-weight:700;font-size:1.05rem}.chip{width:220px;max-width:100%;align-self:flex-start;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:.85rem}.chip summary{font-size:.9rem}.chip .judul::after{content:attr(data-n)}.chip input[type=search]{width:100%;padding:4px 8px}.chip button{font:inherit;background:none;border:0;padding:4px 8px 0 0;color:var(--acc);cursor:pointer;text-decoration:underline}.chip div{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin-top:6px;max-height:240px;overflow:auto}.chip label{position:relative;cursor:pointer;flex-shrink:0;max-width:100%}.chip label input{position:absolute;opacity:0}.chip label span{display:block;padding:2px 10px;border:1px solid var(--line);border-radius:14px}.chip input:checked+span{background:var(--acc);border-color:var(--acc);color:var(--card)}.chip input:focus-visible+span{outline:2px solid var(--ink)}details[open] summary{margin-bottom:10px}
 .gulung{max-height:70vh;overflow:auto}.det thead{position:sticky;top:0;background:var(--card);z-index:2}.det tr.total>*{position:sticky;bottom:0;background:var(--card);z-index:1}
+#mic[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:var(--card)}#suara{font-size:.8rem}
 #warn{color:var(--hot)}[hidden]{display:none!important}
 </style>
 </head>
 <!-- INI HTML -->
 <body>
 <div class="tata">
-<nav><button type="button" id="m1" class="aktif">Detail AV 4P All</button><button type="button" id="m2">Map Toko Omset</button></nav>
+<nav><button type="button" id="m1" class="aktif">Detail AV 4P All</button><button type="button" id="m2">Map Toko Omset</button><button type="button" id="mic" aria-pressed="false">Aktifkan mic</button><p id="suara" aria-live="polite">Ucapkan “halo dashboard” diikuti perintah.</p></nav>
 <main>
 <h1>Dashboard 4P Survey</h1>
 <p>Survey 4P ini digunakan untuk mengumpulkan data tentang performa penjualan produk di berbagai area, terutama terkait availability dan penjualan. </p>
@@ -174,6 +175,61 @@ function peta(){
   $('m1').classList.toggle('aktif',!keMap);$('m2').classList.toggle('aktif',keMap);
   peta();
 });
+function bukaHal(peta_){$(peta_?'m2':'m1').onclick()}
+function centang(id,nilai){$(id).querySelectorAll('input').forEach(i=>i.checked=i.value===nilai)}
+function perintah(t){
+  if(!data.length)return 'Data belum dimuat.';
+  if(/reset|hapus filter|semua data/.test(t)){$('fA').value='';$('fT').value='';saring.forEach(([id])=>centang(id,null));areaDipilih='';render();return 'Semua filter dikosongkan.'}
+  const area=uniq(data.map(r=>r.a)).find(a=>t.includes(a.toLowerCase()));
+  const brand=uniq(data.map(r=>r.p)).sort((a,b)=>b.length-a.length).find(p=>t.includes(norm(p)));
+  const cbp=(t.match(/(?:cbp|harga)\s*([\d.]+)/)||[])[1];
+  if(brand||cbp){
+    if(area)$('fA').value=area;
+    if(brand)centang('fP',norm(brand));
+    if(cbp)centang('fC',norm(num(cbp)));
+    bukaHal(false);render();
+    const d=$('tab').closest('details');d.open=true;d.scrollIntoView();
+    return 'Menampilkan detail '+[brand,cbp&&'CBP '+cbp,area].filter(Boolean).join(', ')+'.';
+  }
+  if(/om[sz]et|penjualan|peta|map/.test(t)){
+    const rendah=/terendah|terkecil|paling (rendah|kecil|sedikit)/.test(t);
+    $('fA').value='';render();
+    const urut=group(terakhir,r=>r.a).map(([k,a])=>[k,total(a)]).sort((x,y)=>rendah?x[1]-y[1]:y[1]-x[1]);
+    areaDipilih=area||(urut[0]||[''])[0];
+    bukaHal(true);
+    const pos=KOTA[areaDipilih.toLowerCase()];
+    if(petaL&&pos)petaL.setView(pos,8);
+    return (area?'Area ':'Omset '+(rendah?'terendah':'tertinggi')+': ')+areaDipilih+', '+fmt(total(terakhir.filter(r=>r.a===areaDipilih)))+' pcs/minggu.';
+  }
+  if(/detail|tabel/.test(t)){bukaHal(false);return 'Membuka detail.'}
+  return 'Perintah belum dikenali.';
+}
+const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec,nyala=false,tunggu=0;
+function dengar(teks){
+  const t=teks.toLowerCase(),m=t.match(/(?:halo|hallo|helo|hello)\s*(?:dashboard|dasbor|dasboard)/);
+  if(!m&&Date.now()>tunggu)return;
+  const sisa=(m?t.slice(m.index+m[0].length):t).trim();
+  if(!sisa){tunggu=Date.now()+8000;$('suara').textContent='Ya, silakan sebutkan perintahnya.';return}
+  tunggu=0;
+  $('suara').textContent='“'+sisa+'” → '+perintah(sisa);
+}
+function aturMic(on){
+  if(!Rec){$('suara').textContent='Browser ini belum mendukung suara. Coba Chrome.';return}
+  nyala=on;
+  $('mic').setAttribute('aria-pressed',on);$('mic').textContent=on?'Matikan mic (aktif)':'Aktifkan mic';
+  try{localStorage.setItem('mic4p',on?'1':'')}catch(_){}
+  if(!on){rec&&rec.abort();return}
+  if(!rec){
+    rec=new Rec();rec.lang='id-ID';rec.continuous=true;
+    rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)dengar(e.results[i][0].transcript)};
+    rec.onerror=e=>{if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){aturMic(false);$('suara').textContent='Mic tidak bisa dipakai. Izinkan mikrofon di browser.'}};
+    rec.onend=()=>{if(nyala)setTimeout(()=>{if(nyala)try{rec.start()}catch(_){}},500)};
+  }
+  try{rec.start()}catch(_){}
+}
+$('mic').onclick=()=>aturMic(!nyala);
+try{if(localStorage.getItem('mic4p'))aturMic(true)}catch(_){}
 function start(){
   const fill=(id,vals,f=x=>x)=>$(id).innerHTML='<option value="">Semua</option>'+vals.map(v=>`<option value="${esc(v)}">${esc(f(v))}</option>`).join('');
   fill('fA',uniq(data.map(r=>r.a)));fill('fT',uniq(data.map(r=>r.t)));

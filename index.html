@@ -25,6 +25,7 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 1
 .det th{text-align:center}
 .det td.promo{text-align:left;white-space:normal;min-width:220px}.det ul{margin:0;padding-left:18px}
 .det tr.top td{background:color-mix(in srgb,#e11d2e 35%,transparent)}
+summary{cursor:pointer;font-weight:700;font-size:1.05rem}details[open] summary{margin-bottom:10px}
 #warn{color:var(--hot)}[hidden]{display:none!important}
 </style>
 </head>
@@ -44,8 +45,8 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 1
 <div class="kpi" id="kpi"></div>
 <section><h2>Top 5 Produk/Brand Berdasarkan Omzet (ktn/minggu)</h2><div id="top"></div></section>
 <section><h2>Kontribusi Omzet (karton/minggu) Tertinggi Seluruh Area</h2><div id="area"></div></section>
-<section><h2>Detail AV Produk 4P All</h2><div class="bar"><label>Brand <select id="fP"></select></label><label>CBP <select id="fC"></select></label><label>Isi per ktn <select id="fI"></select></label><label>Gramatur <select id="fG"></select></label></div><p><label>Urutkan kontribusi sales <select id="urut"><option value="tinggi">Tertinggi ke terendah</option><option value="rendah">Terendah ke tertinggi</option></select></label> Baris merah: 5 kontribusi tertinggi.</p><table id="tab" class="det"></table></section>
-<section><h2>Detail AV Produk 4P Breakdown CBP</h2><p>Kontribusi dan 5 tertinggi dihitung di dalam CBP masing-masing.</p><div id="pecah"></div></section>
+<section><details><summary>Detail AV Produk 4P All</summary><div class="bar"><label>Brand <select id="fP"></select></label><label>CBP <select id="fC"></select></label><label>Isi per ktn <select id="fI"></select></label><label>Gramatur <select id="fG"></select></label></div><p><label>Urutkan kontribusi sales <select id="urut"><option value="tinggi">Tertinggi ke terendah</option><option value="rendah">Terendah ke tertinggi</option></select></label> Baris merah: 5 kontribusi tertinggi.</p><table id="tab" class="det"></table></details></section>
+<section><details><summary>Detail AV Produk 4P Breakdown CBP</summary><p>Kontribusi dan 5 tertinggi dihitung di dalam CBP masing-masing.</p><div id="pecah"></div></details></section>
 </div>
 </main>
 <script>

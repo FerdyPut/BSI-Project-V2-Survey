@@ -21,6 +21,7 @@ section{background:var(--card);padding:14px;margin:14px 0;border-radius:8px;over
 table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
 #periode{display:inline-block;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:8px;padding:10px 16px;margin:0 0 4px;font-weight:600}
 .kolom{display:flex;align-items:flex-end;gap:6px;overflow-x:auto}.kolom div{flex:1;min-width:64px;display:flex;flex-direction:column;align-items:center;font-size:.82rem}.kolom small{color:var(--mut)}.kolom i{display:block;width:70%;background:var(--acc);border-radius:3px 3px 0 0}.kolom span{border-top:1px solid var(--line);width:100%;text-align:center;padding-top:4px}
+#tab th{text-align:center}
 #warn{color:var(--hot)}[hidden]{display:none!important}
 </style>
 </head>
@@ -40,7 +41,7 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 1
 <div class="kpi" id="kpi"></div>
 <section><h2>Top 5 Produk/Brand Berdasarkan Omzet (ktn/minggu)</h2><div id="top"></div></section>
 <section><h2>Kontribusi Omzet (karton/minggu) Tertinggi Seluruh Area</h2><div id="area"></div></section>
-<section><h2>Rincian produk</h2><table id="tab"></table></section>
+<section><h2>Detail AV Produk 4P</h2><table id="tab"></table></section>
 </div>
 </main>
 <script>
@@ -48,7 +49,22 @@ const $=id=>document.getElementById(id);
 let data=[];
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=n=>n.toLocaleString('id-ID',{maximumFractionDigits:1});
-const num=v=>typeof v==='number'?v:parseFloat(String(v).replace(/\./g,'').replace(',','.'))||0;
+const num=v=>{
+  if(typeof v==='number')return v;
+  let t=String(v).replace(/[^\d.,-]/g,'');
+  if(/^-?\d{1,3}([.,]\d{3})+$/.test(t))t=t.replace(/[.,]/g,'');
+  else if(t.lastIndexOf(',')>t.lastIndexOf('.'))t=t.replace(/\./g,'').replace(',','.');
+  else t=t.replace(/,/g,'');
+  return parseFloat(t)||0;
+};
+// Jumlah pcs dalam satu satuan, dibaca dari teks seperti "1 ktn @ 12 dplx @ 20 pcs"
+function isiPcs(isi,satuan){
+  const nama=x=>String(x).toLowerCase().replace(/karton/,'ktn').replace(/[^a-z]/g,'');
+  const bagian=isi.split('@').map(x=>({n:num(x),u:nama(x)}));
+  const i=bagian.findIndex(x=>x.u===nama(satuan));
+  if(i<0)return 0;
+  return bagian.slice(i+1).reduce((h,x)=>h*x.n,1);
+}
 const txt=v=>String(v??'').trim();
 function month(v){
   if(typeof v==='number'){const d=XLSX.SSF.parse_date_code(v);return d?d.y+'-'+String(d.m).padStart(2,'0'):'?'}
@@ -73,7 +89,7 @@ function render(){
   const ranked=prod.map(([p,a])=>[p,sum(a),a]).sort((x,y)=>y[1]-x[1]);
   bars('top',ranked.slice(0,5));
   kontribusi(data.filter(r=>!$('fT').value||r.t===$('fT').value));
-  $('tab').innerHTML='<tr><th>Produk</th><th>Outlet</th><th>Distribusi</th><th>Omzet ktn/mg</th><th>Rata-rata harga beli</th><th>Rata-rata harga jual</th></tr>'+ranked.map(([p,s,a])=>{const o=new Set(a.map(outlet)).size;return `<tr><td>${esc(p)}</td><td>${o}</td><td>${fmt(o/n*100)}%</td><td>${fmt(s)}</td><td>${avg(a,'hb')}</td><td>${avg(a,'hj')}</td></tr>`}).join('');
+  detail(d,n);
 }
 function periode(d){
   const t=d.map(r=>r.tg.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/)).filter(Boolean).map(m=>new Date(+m[3],m[2]-1,+m[1]).getTime()).sort((a,b)=>a-b);
@@ -85,6 +101,12 @@ function kontribusi(a){
   const baris=group(a,r=>r.a).map(([k,x])=>[k,sum(x)]).sort((x,y)=>y[1]-x[1]);
   const max=Math.max(1,...baris.map(x=>x[1]));
   $('area').innerHTML='<div class="kolom">'+baris.map(([k,v])=>`<div><b>${total?fmt(v/total*100):0}%</b><small>${fmt(v)}</small><i style="height:${v/max*200}px"></i><span>${esc(k)}</span></div>`).join('')+'</div>'+`<p>Total: ${fmt(total)} ktn/minggu</p>`;
+}
+function detail(d,n){
+  const rapi=x=>x.toLowerCase().replace(/\s+/g,' ');
+  const baris=group(d,r=>[rapi(r.p),r.cbp,rapi(r.g),rapi(r.isi)].join('|')).map(([,a])=>({a,r:a[0],toko:new Set(a.map(outlet)).size,pcs:a.reduce((s,r)=>s+r.pcs,0)})).sort((x,y)=>y.pcs-x.pcs);
+  const kepala='<tr>'+['Produk/Brand','CBP','Gram','Isi Per Karton/ball','Jumlah Toko yang Jual','AV (%)','Omzet (pcs/minggu)'].map(h=>`<th rowspan="2">${h}</th>`).join('')+'<th colspan="2">Rata-rata Harga Beli</th><th colspan="2">Rata-rata Harga Jual</th></tr><tr><th>Per Ktn</th><th>Per Pcs</th><th>Per Ktn</th><th>Per Pcs</th></tr>';
+  $('tab').innerHTML=kepala+baris.map(x=>`<tr><td>${esc(x.r.p)}</td><td>${fmt(x.r.cbp)}</td><td>${esc(x.r.g)}</td><td>${esc(x.r.isi)}</td><td>${x.toko}</td><td>${fmt(x.toko/n*100)}%</td><td>${fmt(x.pcs)}</td>${['hb','hbp','hj','hjp'].map(k=>`<td>${avg(x.a,k)}</td>`).join('')}</tr>`).join('');
 }
 function start(){
   const fill=(id,vals,f=x=>x)=>$(id).innerHTML='<option value="">Semua</option>'+vals.map(v=>`<option value="${esc(v)}">${esc(f(v))}</option>`).join('');
@@ -101,12 +123,16 @@ async function load(){
     if(!res.ok)throw new Error('Kode '+res.status);
     const wb=XLSX.read(await res.text(),{type:'string',raw:true});
     const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''}).map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k.trim().toLowerCase(),v])));
-    const need=['nama outlet','area','nama produk','tgl. survey','omzet/mg'];
+    const need=['hb (pcs)','hj (pcs)','omset (pcs)','satuan beli','cbp','gram','isi per karton/ball','harga beli','harga jual','nama outlet','area','nama produk','tgl. survey','omzet/mg'];
     const miss=need.filter(k=>!rows.length||!(k in rows[0]));
     if(miss.length)throw new Error('Kolom tidak ditemukan: '+miss.join(', '));
     data=rows.filter(r=>txt(r['nama produk'])).map(r=>{
       const ktn=/^(ktn|karton)?$/i.test(txt(r['satuan']));
-      return{o:txt(r['nama outlet']),al:txt(r['alamat outlet']),a:txt(r['area'])||'-',t:txt(r['type outlet'])||'-',p:txt(r['nama produk']),sv:txt(r['nama surveyor'])||'-',v:txt(r['varian']),g:txt(r['gram']),tg:txt(r['tgl. survey']),kosong:['nama outlet','area','type outlet','varian','gram','tgl. survey','harga beli','harga jual','omzet/mg'].filter(k=>!txt(r[k])),b:month(r['tgl. survey']),ktn,om:ktn?num(r['omzet/mg']):0,hb:num(r['harga beli']),hj:num(r['harga jual'])}
+      return{o:txt(r['nama outlet']),al:txt(r['alamat outlet']),a:txt(r['area'])||'-',t:txt(r['type outlet'])||'-',p:txt(r['nama produk']),sv:txt(r['nama surveyor'])||'-',v:txt(r['varian']),g:txt(r['gram']),tg:txt(r['tgl. survey']),kosong:['nama outlet','area','type outlet','varian','gram','tgl. survey','harga beli','harga jual','omzet/mg'].filter(k=>!txt(r[k])),b:month(r['tgl. survey']),ktn,om:ktn?num(r['omzet/mg']):0,...(()=>{
+        const isi=txt(r['isi per karton/ball']),pk=isiPcs(isi,txt(r['satuan beli'])||'ktn'),ribu=x=>x<1000?x*1000:x;
+        const hjp=num(r['hj (pcs)']);
+        return{cbp:num(r['cbp']),isi,hb:ribu(num(r['harga beli'])),hbp:num(r['hb (pcs)']),hjp,hj:hjp*pk,pcs:num(r['omset (pcs)'])}
+      })()}
     });
     $('msg').textContent=data.length+' baris, dimuat '+new Date().toLocaleString('id-ID')+'.';
     start();

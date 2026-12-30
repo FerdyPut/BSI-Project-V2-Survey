@@ -12,7 +12,7 @@
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1a21;--card:#17252e;--ink:#e8f0f3;--mut:#9fb2bd;--line:#2d414d;--acc:#52bcd6;--hot:#f0769a;color-scheme:dark}}
 :root[data-theme=dark]{--bg:#0f1a21;--card:#17252e;--ink:#e8f0f3;--mut:#9fb2bd;--line:#2d414d;--acc:#52bcd6;--hot:#f0769a;color-scheme:dark}
 *{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
-main{max-width:980px;margin:auto;padding:20px 14px}h1{margin:0 0 4px}h2{font-size:1.05rem;margin:0 0 10px}p{margin:4px 0;color:var(--mut)}
+main{max-width:none;margin:0;padding:20px 24px}h1{margin:0 0 4px}h2{font-size:1.05rem;margin:0 0 10px}p{margin:4px 0;color:var(--mut)}
 .bar,.kpi{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0}select,input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px;max-width:100%}
 .kpi div{flex:1;min-width:130px;border-top:3px solid var(--acc);background:var(--card);padding:10px}.kpi b{display:block;font-size:1.7rem}.kpi small{font-size:.9rem;font-weight:400;color:var(--mut)}
 section{background:var(--card);padding:14px;margin:14px 0;border-radius:8px;overflow-x:auto}
@@ -122,10 +122,10 @@ function detail(d,n){
   const semua=group(d,r=>[rapi(r.p),r.cbp,rapi(r.g),rapi(r.isi)].join('|')).map(([,a])=>{const r=a[0];return{a,r,toko:new Set(a.map(outlet)).size,pcs:a.reduce((s,x)=>s+x.pcs,0),sales:a.reduce((s,x)=>s+x.hjp*x.pcs,0),xcbp:rata(a,'hjp')*r.cbp}});
   const kepala='<tr>'+['Produk/Brand','CBP','Gram','Isi Per Karton/ball','Jumlah Toko yang Jual','AV (%)','Omzet (pcs/minggu)'].map(h=>`<th rowspan="2">${h}</th>`).join('')+'<th colspan="2">Rata-rata Harga Beli</th><th colspan="2">Rata-rata Harga Jual</th>'+['Harga Jual/Pcs × Omzet','Harga Jual/Pcs × CBP','Kontribusi Sales','Varian','Program Promo'].map(h=>`<th rowspan="2">${h}</th>`).join('')+'</tr><tr><th>Per Ktn</th><th>Per Pcs</th><th>Per Ktn</th><th>Per Pcs</th></tr>';
   const isiTabel=kelompok=>{
-    const urut=[...kelompok].sort((x,y)=>y.sales-x.sales),total=jumlah(urut,'sales');
+    const urut=kelompok.filter(x=>cocok(x.r)).sort((x,y)=>y.sales-x.sales),total=jumlah(urut,'sales');
     const top=new Set(urut.slice(0,5).filter(x=>x.sales>0));
     if($('urut').value==='rendah')urut.reverse();
-    const tampil=urut.filter(x=>cocok(x.r));
+    const tampil=urut;
     if(!tampil.length)return kepala+'<tr><td colspan="16">Tidak ada data.</td></tr>';
     return kepala+tampil.map(x=>`<tr${top.has(x)?' class="top"':''}><td>${esc(x.r.p)}</td><td>${fmt(x.r.cbp)}</td><td>${esc(x.r.g)}</td><td>${esc(x.r.isi)}</td><td>${x.toko}</td><td>${fmt(x.toko/n*100)}%</td><td>${fmt(x.pcs)}</td>${['hb','hbp','hj','hjp'].map(k=>`<td>${rp(rata(x.a,k))}</td>`).join('')}<td>${rp(x.sales)}</td><td>${rp(x.xcbp)}</td><td>${persen(x.sales,total)}</td><td class="promo">${esc(varian(x.r.p))}</td><td class="promo">${daftar(x.a)}</td></tr>`).join('')
       +`<tr class="total"><th colspan="11">Total</th><td>${rp(jumlah(tampil,'sales'))}</td><td>${rp(jumlah(tampil,'xcbp'))}</td><td>${persen(jumlah(tampil,'sales'),total)}</td><td colspan="2"></td></tr>`;

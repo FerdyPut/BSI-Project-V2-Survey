@@ -14,7 +14,7 @@
 *{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
 main{max-width:980px;margin:auto;padding:20px 14px}h1{margin:0 0 4px}h2{font-size:1.05rem;margin:0 0 10px}p{margin:4px 0;color:var(--mut)}
 .bar,.kpi{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0}select,input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px;max-width:100%}
-.kpi div{flex:1;min-width:130px;border-top:3px solid var(--acc);background:var(--card);padding:10px}.kpi b{display:block;font-size:1.7rem}
+.kpi div{flex:1;min-width:130px;border-top:3px solid var(--acc);background:var(--card);padding:10px}.kpi b{display:block;font-size:1.7rem}.kpi small{font-size:.9rem;font-weight:400;color:var(--mut)}
 section{background:var(--card);padding:14px;margin:14px 0;border-radius:8px;overflow-x:auto}
 .row{display:grid;grid-template-columns:minmax(90px,190px) 1fr 60px;gap:8px;align-items:center;margin:6px 0}
 .track i{display:block;height:16px;background:var(--acc);border-radius:2px}
@@ -32,14 +32,14 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 1
 <p id="msg">Memuat data…</p>
 <div id="app" hidden>
 <div class="bar">
-<label>Area <select id="fA"></select></label><label>Tipe outlet <select id="fT"></select></label>
+<label>Area <select id="fA"></select></label><label>Tipe outlet <select id="fT"></select></label><label>Surveyor <select id="fS"></select></label><label>Produk <select id="fP"></select></label>
 </div>
 <p id="periode"></p>
 <p id="warn"></p>
 <div class="kpi" id="kpi"></div>
 <section><h2>5 produk dengan omzet tertinggi (karton per minggu)</h2><div id="top"></div></section>
 <section><h2>Omzet per area</h2><div id="area"></div></section>
-<section><h2>Tren per bulan (mengikuti filter area dan tipe)</h2><div id="trend"></div></section>
+<section><h2>Tren per bulan (mengikuti semua filter)</h2><div id="trend"></div></section>
 <section><h2>Cek data (mengikuti filter)</h2><div id="cek"></div></section>
 <section><h2>Rincian produk</h2><table id="tab"></table></section>
 </div>
@@ -64,11 +64,12 @@ function group(a,f){const g={};a.forEach(r=>(g[f(r)]??=[]).push(r));return Objec
 function bars(el,list){const max=Math.max(1,...list.map(x=>x[1]));$(el).innerHTML=list.map(([n,v])=>`<div class="row"><span>${esc(n)}</span><span class="track"><i style="width:${v/max*100}%"></i></span><b>${fmt(v)}</b></div>`).join('')||'<p>Tidak ada data.</p>'}
 const avg=(a,k)=>{const v=a.map(r=>r[k]).filter(x=>x>0);return v.length?fmt(Math.round(v.reduce((s,x)=>s+x,0)/v.length)):'-'};
 function render(){
-  const base=data.filter(r=>(!$('fA').value||r.a===$('fA').value)&&(!$('fT').value||r.t===$('fT').value));
+  const tanpaProduk=data.filter(r=>(!$('fA').value||r.a===$('fA').value)&&(!$('fT').value||r.t===$('fT').value)&&(!$('fS').value||r.sv===$('fS').value));
+  const base=tanpaProduk.filter(r=>!$('fP').value||r.p===$('fP').value);
   const d=base;
   periode(d);
-  const n=new Set(d.map(outlet)).size,prod=group(d,r=>r.p);
-  $('kpi').innerHTML=[['Outlet disurvei',n],['Produk',prod.length],['Omzet karton per minggu',fmt(sum(d))],['Baris data',d.length]].map(([l,v])=>`<div>${l}<b>${v}</b></div>`).join('');
+  const n=new Set(d.map(outlet)).size,total=new Set(tanpaProduk.map(outlet)).size,prod=group(d,r=>r.p);
+  $('kpi').innerHTML=[['Jumlah Toko Jual',n,'Toko'],['Jumlah Produk/Brand Jual',prod.length,'Buah'],['Omzet',fmt(sum(d)),'ktn/minggu']].map(([l,v,u])=>`<div>${l}<b>${v} <small>${u}</small></b></div>`).join('');
   const bad=d.filter(r=>!r.ktn).length;
   $('warn').textContent=(bad?bad+' baris bersatuan selain Ktn tidak dijumlahkan ke omzet. ':'')+(uniq(d.map(r=>r.b)).length>1?'Data mencakup lebih dari satu bulan: omzet mingguan dari tiap survei dijumlahkan.':'');
   const ranked=prod.map(([p,a])=>[p,sum(a),a]).sort((x,y)=>y[1]-x[1]);
@@ -76,7 +77,7 @@ function render(){
   bars('area',group(d,r=>r.a).map(([k,a])=>[k,sum(a)]));
   bars('trend',group(base,r=>r.b).sort().map(([k,a])=>[label(k),sum(a)]));
   cek(d);
-  $('tab').innerHTML='<tr><th>Produk</th><th>Outlet</th><th>Distribusi</th><th>Omzet ktn/mg</th><th>Rata-rata harga beli</th><th>Rata-rata harga jual</th></tr>'+ranked.map(([p,s,a])=>{const o=new Set(a.map(outlet)).size;return `<tr><td>${esc(p)}</td><td>${o}</td><td>${fmt(o/n*100)}%</td><td>${fmt(s)}</td><td>${avg(a,'hb')}</td><td>${avg(a,'hj')}</td></tr>`}).join('');
+  $('tab').innerHTML='<tr><th>Produk</th><th>Outlet</th><th>Distribusi</th><th>Omzet ktn/mg</th><th>Rata-rata harga beli</th><th>Rata-rata harga jual</th></tr>'+ranked.map(([p,s,a])=>{const o=new Set(a.map(outlet)).size;return `<tr><td>${esc(p)}</td><td>${o}</td><td>${fmt(o/total*100)}%</td><td>${fmt(s)}</td><td>${avg(a,'hb')}</td><td>${avg(a,'hj')}</td></tr>`}).join('');
 }
 function cek(d){
   const dobel=group(d,r=>[outlet(r),r.p,r.v,r.g,r.tg].join('|').toLowerCase()).filter(([,a])=>a.length>1).map(([,a])=>[a[0].o,a[0].a,a[0].p,a[0].v,a[0].g,a[0].tg,a.length+' kali']);
@@ -91,7 +92,7 @@ function periode(d){
 }
 function start(){
   const fill=(id,vals,f=x=>x)=>$(id).innerHTML='<option value="">Semua</option>'+vals.map(v=>`<option value="${esc(v)}">${esc(f(v))}</option>`).join('');
-  fill('fA',uniq(data.map(r=>r.a)));fill('fT',uniq(data.map(r=>r.t)));
+  fill('fA',uniq(data.map(r=>r.a)));fill('fT',uniq(data.map(r=>r.t)));fill('fS',uniq(data.map(r=>r.sv)));fill('fP',uniq(data.map(r=>r.p)));
   $('app').hidden=false;render();
 }
 // Tempel link CSV dari Google Sheets di antara tanda kutip ini
@@ -109,14 +110,14 @@ async function load(){
     if(miss.length)throw new Error('Kolom tidak ditemukan: '+miss.join(', '));
     data=rows.filter(r=>txt(r['nama produk'])).map(r=>{
       const ktn=/^(ktn|karton)?$/i.test(txt(r['satuan']));
-      return{o:txt(r['nama outlet']),al:txt(r['alamat outlet']),a:txt(r['area'])||'-',t:txt(r['type outlet'])||'-',p:txt(r['nama produk']),v:txt(r['varian']),g:txt(r['gram']),tg:txt(r['tgl. survey']),kosong:['nama outlet','area','type outlet','varian','gram','tgl. survey','harga beli','harga jual','omzet/mg'].filter(k=>!txt(r[k])),b:month(r['tgl. survey']),ktn,om:ktn?num(r['omzet/mg']):0,hb:num(r['harga beli']),hj:num(r['harga jual'])}
+      return{o:txt(r['nama outlet']),al:txt(r['alamat outlet']),a:txt(r['area'])||'-',t:txt(r['type outlet'])||'-',p:txt(r['nama produk']),sv:txt(r['nama surveyor'])||'-',v:txt(r['varian']),g:txt(r['gram']),tg:txt(r['tgl. survey']),kosong:['nama outlet','area','type outlet','varian','gram','tgl. survey','harga beli','harga jual','omzet/mg'].filter(k=>!txt(r[k])),b:month(r['tgl. survey']),ktn,om:ktn?num(r['omzet/mg']):0,hb:num(r['harga beli']),hj:num(r['harga jual'])}
     });
     $('msg').textContent=data.length+' baris, dimuat '+new Date().toLocaleString('id-ID')+'.';
     start();
   }catch(err){$('msg').textContent='Data belum bisa dimuat. Cek link CSV dan koneksi internet. '+err.message}
 }
 $('reload').onclick=load;
-['fA','fT'].forEach(i=>$(i).onchange=render);
+['fA','fT','fS','fP'].forEach(i=>$(i).onchange=render);
 load();
 </script>
 </body>

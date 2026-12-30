@@ -25,7 +25,7 @@ table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:6px 1
 .det th{text-align:center}
 .det td.promo{text-align:left;white-space:normal;min-width:220px}.det ul{margin:0;padding-left:18px}
 .det tr.top td{background:color-mix(in srgb,#e11d2e 35%,transparent)}
-summary{cursor:pointer;font-weight:700;font-size:1.05rem}details[open] summary{margin-bottom:10px}
+summary{cursor:pointer;font-weight:700;font-size:1.05rem}.multi{border:1px solid var(--line);border-radius:6px;padding:7px 10px;align-self:flex-start}.multi summary{font-weight:400;font-size:inherit}.multi summary::after{content:attr(data-n)}.multi div{max-height:220px;overflow:auto}.multi label{display:block;white-space:nowrap}details[open] summary{margin-bottom:10px}
 #warn{color:var(--hot)}[hidden]{display:none!important}
 </style>
 </head>
@@ -45,8 +45,7 @@ summary{cursor:pointer;font-weight:700;font-size:1.05rem}details[open] summary{m
 <div class="kpi" id="kpi"></div>
 <section><h2>Top 5 Produk/Brand Berdasarkan Omzet (ktn/minggu)</h2><div id="top"></div></section>
 <section><h2>Kontribusi Omzet (karton/minggu) Tertinggi Seluruh Area</h2><div id="area"></div></section>
-<section><details><summary>Detail AV Produk 4P All</summary><div class="bar"><label>Brand <select id="fP"></select></label><label>CBP <select id="fC"></select></label><label>Isi per ktn <select id="fI"></select></label><label>Gramatur <select id="fG"></select></label></div><p><label>Urutkan kontribusi sales <select id="urut"><option value="tinggi">Tertinggi ke terendah</option><option value="rendah">Terendah ke tertinggi</option></select></label> Baris merah: 5 kontribusi tertinggi.</p><table id="tab" class="det"></table></details></section>
-<section><details><summary>Detail AV Produk 4P Breakdown CBP</summary><p>Kontribusi dan 5 tertinggi dihitung di dalam CBP masing-masing.</p><div id="pecah"></div></details></section>
+<section><details><summary>Detail AV Produk 4P All</summary><div class="bar"><details class="multi" id="fP"><summary>Brand</summary><div></div></details><details class="multi" id="fC"><summary>CBP</summary><div></div></details><details class="multi" id="fI"><summary>Isi per ktn</summary><div></div></details><details class="multi" id="fG"><summary>Gramatur</summary><div></div></details></div><p><label>Urutkan kontribusi sales <select id="urut"><option value="tinggi">Tertinggi ke terendah</option><option value="rendah">Terendah ke tertinggi</option></select></label> Baris merah: 5 kontribusi tertinggi.</p><table id="tab" class="det"></table></details></section>
 </div>
 </main>
 <script>
@@ -85,8 +84,10 @@ function bars(el,list){const max=Math.max(1,...list.map(x=>x[1]));$(el).innerHTM
 const avg=(a,k)=>{const v=a.map(r=>r[k]).filter(x=>x>0);return v.length?fmt(Math.round(v.reduce((s,x)=>s+x,0)/v.length)):'-'};
 const norm=x=>String(x).toLowerCase().replace(/\s+/g,' ').trim();
 const saring=[['fP','p'],['fC','cbp'],['fI','isi'],['fG','g']];
-const cocok=r=>saring.every(([id,k])=>!$(id).value||norm(r[k])===$(id).value);
+const dipilih=id=>[...$(id).querySelectorAll('input:checked')].map(x=>x.value);
+const cocok=r=>saring.every(([id,k])=>{const v=dipilih(id);return !v.length||v.includes(norm(r[k]))});
 function render(){
+  saring.forEach(([id])=>{const s=$(id).querySelector('summary'),j=dipilih(id).length;s.dataset.n=j?' ('+j+')':''});
   const base=data.filter(r=>(!$('fA').value||r.a===$('fA').value)&&(!$('fT').value||r.t===$('fT').value));
   const d=base;
   periode(d);
@@ -130,7 +131,6 @@ function detail(d,n){
       +`<tr class="total"><th colspan="11">Total</th><td>${rp(jumlah(tampil,'sales'))}</td><td>${rp(jumlah(tampil,'xcbp'))}</td><td>${persen(jumlah(tampil,'sales'),total)}</td><td colspan="2"></td></tr>`;
   };
   $('tab').innerHTML=isiTabel(semua);
-  $('pecah').innerHTML=group(semua,x=>x.r.cbp).sort((a,b)=>a[0]-b[0]).filter(([,k])=>k.some(x=>cocok(x.r))).map(([c,k])=>`<h2>CBP ${fmt(+c)}</h2><div class="geser"><table class="det">${isiTabel(k)}</table></div>`).join('')||'<p>Tidak ada data.</p>';
 }
 function start(){
   const fill=(id,vals,f=x=>x)=>$(id).innerHTML='<option value="">Semua</option>'+vals.map(v=>`<option value="${esc(v)}">${esc(f(v))}</option>`).join('');
@@ -138,7 +138,7 @@ function start(){
   saring.forEach(([id,k])=>{
     const m=new Map(data.filter(r=>String(r[k])!=='').map(r=>[norm(r[k]),r[k]]));
     const isi=[...m].sort((a,b)=>String(a[1]).localeCompare(String(b[1]),'id',{numeric:true}));
-    $(id).innerHTML='<option value="">Semua</option>'+isi.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('');
+    $(id).querySelector('div').innerHTML=isi.map(([v,t])=>`<label><input type="checkbox" value="${esc(v)}"> ${esc(t)}</label>`).join('');
   });
   $('app').hidden=false;render();
 }

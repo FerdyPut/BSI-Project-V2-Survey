@@ -232,11 +232,33 @@ function cariNama(q,area){
   if(toko.length>3)return 'Ada '+toko.length+' toko dengan nama mirip. Sebutkan nama lengkap atau areanya.';
   return toko.map(x=>'Toko '+x.r.o.replace(/^tk\.?\s*/i,'')+' ada di '+(x.r.al||'alamat belum diisi')+', '+x.r.a+', omsetnya '+fmt(x.pcs)+' pcs per minggu.').join(' ');
 }
+function juaraTiapArea(){
+  return group(data,r=>r.a).map(([area,v])=>{
+    const t=group(v,outlet).map(([,x])=>[x[0].o,total(x)]).sort((x,y)=>y[1]-x[1]);
+    const pr=group(v,r=>r.p).map(([k,x])=>[k,total(x)]).sort((x,y)=>y[1]-x[1]);
+    return{area,omset_area:total(v),jumlah_toko:t.length,toko_teratas:t[0][0],omset_toko:t[0][1],produk_terlaris:pr[0][0]};
+  }).sort((a,b)=>b.omset_area-a.omset_area);
+}
+// Kolom berisi data pribadi tidak pernah dibacakan atau dikirim ke AI
+const RAHASIA=/telepon|telp|phone|\bhp$|whatsapp|pemilik/;
+const kolomData=()=>Object.keys(data[0]?.asli||{}).filter(k=>k&&!RAHASIA.test(k));
+function cariData({kolom,area,toko,brand}){
+  const k=kolomData().find(x=>x===norm(kolom||''));
+  if(!k)return{error:'Kolom tidak tersedia',kolom_tersedia:kolomData()};
+  const nama=norm(toko||'').replace(/^(toko|tk)\.?\s*/,'');
+  const isi=data.filter(r=>(!area||norm(r.a)===norm(area))&&(!brand||norm(r.p)===norm(brand))&&(!nama||norm(r.o).includes(nama)));
+  const m=new Map();
+  isi.forEach(r=>{const v=txt(r.asli[k]);if(v&&v!=='-'){const x=m.get(norm(v))||{nilai:v,toko:new Set()};x.toko.add(outlet(r));m.set(norm(v),x)}});
+  return{kolom:k,jumlah_nilai:m.size,hasil:[...m.values()].map(x=>({nilai:x.nilai,jumlah_toko:x.toko.size})).sort((a,b)=>b.jumlah_toko-a.jumlah_toko).slice(0,30)};
+}
+const SEBUTAN={'nama surveyor':/surve[iy]?[oe]r|yang (nge)?survei/,'varian':/varian|rasa/,'program promo':/promo/,'type outlet':/tipe|type/,'gram':/gram/,'tgl. survey':/tanggal|kapan/};
 function jalankan(p){
   const ada=(daftar,v)=>v?daftar.find(x=>norm(x)===norm(v)):undefined;
   const area=ada(uniq(data.map(r=>r.a)),p.area),tipe=ada(uniq(data.map(r=>r.t)),p.tipe),rendah=p.urutan==='terendah',n=Math.max(1,parseInt(p.peringkat)||1);
   if(p.aksi==='reset')return perintah('reset');
   if(p.aksi==='alamat')return cariAlamat(p.alamat||'',area);
+  if(p.aksi==='tiap'){tampilPeta(juaraTiapArea()[0].area);return 'Toko teratas tiap area: '+juaraTiapArea().map(x=>x.area+', '+x.toko_teratas.replace(/^tk\.?\s*/i,'')+' '+fmt(x.omset_toko)+' pcs').join('; ')+'.'}
+  if(p.aksi==='kolom'){const h=cariData(p);return h.error?'Data itu tidak tersedia.':h.jumlah_nilai?h.kolom+(p.area?' di '+p.area:'')+': '+h.hasil.slice(0,8).map(x=>x.nilai).join(', ')+(h.jumlah_nilai>8?', dan lainnya':'')+'.':'Datanya kosong.'}
   if(p.aksi==='nama')return cariNama(p.nama||'',area);
   if(p.aksi==='detail'){
     $('fA').value=area||'';$('fT').value=tipe||'';
@@ -268,6 +290,9 @@ function peringkatDari(t){
 }
 // Pemahaman sederhana di browser, dipakai kalau AI gagal atau tidak paham
 function lokal(t,lalu){
+  if(/(setiap|tiap|masing.masing|per)\s*area/.test(t))return{aksi:'tiap'};
+  const kol=Object.keys(SEBUTAN).find(k=>SEBUTAN[k].test(t));
+  if(kol){const a=uniq(data.map(r=>r.a)).find(x=>t.includes(x.toLowerCase()));return{aksi:'kolom',kolom:kol,area:a||(lalu&&lalu.area)||areaDipilih||null}}
   const area=uniq(data.map(r=>r.a)).find(a=>t.includes(a.toLowerCase()));
   const nm=t.match(/(?:alamat(?:nya)?\s+(?:dari\s+)?(?:toko|tk)\.?\s+(.+))|(?:(?:toko|tk)\.?\s+(.+?)\s+(?:itu\s+)?(?:ada\s+)?(?:di\s*mana|alamatnya))/);
   if(nm){
@@ -313,6 +338,8 @@ function jalankanAlat(nama,x={}){
     const jml=new Set(isi.map(outlet)).size;
     return{area,jumlah_toko:jml,omset_pcs:total(isi),produk_teratas:group(isi,r=>r.p).map(([k,v])=>({produk:k,omset_pcs:total(v),av_persen:Math.round(new Set(v.map(outlet)).size/jml*100)})).sort((a,b)=>b.omset_pcs-a.omset_pcs).slice(0,5)};
   }
+  if(nama==='cari_data'){if(area)riwayat=[...riwayat,{ucapan:'',perintah:{aksi:'toko',area}}].slice(-6);return cariData({...x,area})}
+  if(nama==='juara_tiap_area')return{daftar:juaraTiapArea()};
   if(nama==='cari_toko')return{hasil:cariNama(x.nama||'',area)};
   if(nama==='cari_alamat')return{hasil:cariAlamat(x.alamat||'',area)};
   if(nama==='tampilkan_detail')return{hasil:jalankan({aksi:'detail',area,brand,cbp:x.cbp})};
@@ -321,7 +348,7 @@ function jalankanAlat(nama,x={}){
 }
 async function agen(teks){
   const giliran=[{role:'user',parts:[{text:teks.slice(0,300)}]}];
-  const daftar={area:uniq(data.map(r=>r.a)),brand:uniq(data.map(r=>r.p))};
+  const daftar={area:uniq(data.map(r=>r.a)),brand:uniq(data.map(r=>r.p)),kolom:kolomData(),layar:{area_di_peta:areaDipilih||null,filter_area:$('fA').value||null,filter_tipe:$('fT').value||null}};
   for(let langkah=0;langkah<4;langkah++){
     const res=await fetch('/.netlify/functions/gemini',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[...obrolan.flat(),...giliran],daftar})});
     const mentah=await res.text();
@@ -424,7 +451,7 @@ async function load(){
     if(miss.length)throw new Error('Kolom tidak ditemukan: '+miss.join(', '));
     data=rows.filter(r=>txt(r['nama produk'])).map(r=>{
       const ktn=/^(ktn|karton)?$/i.test(txt(r['satuan']));
-      return{o:txt(r['nama outlet']),al:txt(r['alamat outlet']),a:txt(r['area'])||'-',t:txt(r['type outlet'])||'-',p:txt(r['nama produk']),pr:txt(r['program promo']),sv:txt(r['nama surveyor'])||'-',v:txt(r['varian']),g:txt(r['gram']),tg:txt(r['tgl. survey']),kosong:['nama outlet','area','type outlet','varian','gram','tgl. survey','harga beli','harga jual','omzet/mg'].filter(k=>!txt(r[k])),b:month(r['tgl. survey']),ktn,om:ktn?num(r['omzet/mg']):0,...(()=>{
+      return{o:txt(r['nama outlet']),al:txt(r['alamat outlet']),a:txt(r['area'])||'-',t:txt(r['type outlet'])||'-',asli:r,p:txt(r['nama produk']),pr:txt(r['program promo']),sv:txt(r['nama surveyor'])||'-',v:txt(r['varian']),g:txt(r['gram']),tg:txt(r['tgl. survey']),kosong:['nama outlet','area','type outlet','varian','gram','tgl. survey','harga beli','harga jual','omzet/mg'].filter(k=>!txt(r[k])),b:month(r['tgl. survey']),ktn,om:ktn?num(r['omzet/mg']):0,...(()=>{
         const isi=txt(r['isi per karton/ball']),pk=isiPcs(isi,txt(r['satuan beli'])||'ktn'),ribu=x=>x<1000?x*1000:x;
         const hjp=num(r['hj (pcs)']);
         return{cbp:num(r['cbp']),isi,hb:ribu(num(r['harga beli'])),hbp:num(r['hb (pcs)']),hjp,hj:hjp*pk,pcs:num(r['omset (pcs)'])}

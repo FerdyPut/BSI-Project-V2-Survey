@@ -212,12 +212,6 @@ function perintah(t){
 }
 const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec,nyala=false,tunggu=0;
-function bicara(teks){
-  if(!window.speechSynthesis)return;
-  speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(teks);u.lang='id-ID';
-  speechSynthesis.speak(u);
-}
 let riwayat=[],sibuk=false;
 const PEMICU=/(?:halo|hallo|helo|hai)[\s,]*(?:(?:si\s*antar|siantar|ciantar)[\s,]*hebat|dashboard|dasbor)/;
 function cariAlamat(q,area){
@@ -247,7 +241,7 @@ function jalankan(p){
   const urut=a=>a.sort((x,y)=>rendah?x[1]-y[1]:y[1]-x[1]);
   const perArea=urut(group(terakhir,r=>r.a).map(([k,a])=>[k,total(a)]));
   const juara=(rendah?'terendah':'tertinggi')+(n>1?' nomor '+n:'');
-  if(p.aksi==='toko'&&!area)return 'Area itu belum ada di data.';
+  if(p.aksi==='toko'&&!area)return 'Sebutkan area yang ada di data, misalnya Surabaya.';
   areaDipilih=area||(perArea[n-1]||[''])[0];
   if(!areaDipilih)return 'Peringkat itu tidak ada.';
   bukaHal(true);
@@ -258,38 +252,116 @@ function jalankan(p){
   if(!toko)return 'Tidak ada toko peringkat '+n+' di '+area+'.';
   return 'Omset '+juara+' di '+area+' adalah toko '+toko[0].replace(/^tk\.?\s*/i,'')+', sebesar '+fmt(toko[1])+' pcs per minggu.';
 }
+const URUTAN={pertama:1,satu:1,kedua:2,dua:2,ketiga:3,tiga:3,keempat:4,empat:4,kelima:5,lima:5};
+function peringkatDari(t){
+  const m=t.match(/(?:juara|nomor|peringkat|urutan|ke)\s*-?\s*(\d+)\b/)||t.match(/(?:juara|nomor|peringkat|urutan|tertinggi|terendah)\s+(?:yang\s+)?(satu|dua|tiga|empat|lima)\b/)||t.match(/\b(pertama|kedua|ketiga|keempat|kelima)/)||t.match(/\bke\s+(dua|tiga|empat|lima)\b/);
+  return m?(URUTAN[m[1]]||+m[1]):0;
+}
+// Pemahaman sederhana di browser, dipakai kalau AI gagal atau tidak paham
+function lokal(t,lalu){
+  const area=uniq(data.map(r=>r.a)).find(a=>t.includes(a.toLowerCase()));
+  if(/alamat|jalan|\bjl\b/.test(t)){
+    const buang=new Set('itu punya toko apa siapa nama namanya di yang kalau nah sekarang ya dong sih kah adalah coba cari tolong'.split(' '));
+    if(area)buang.add(area.toLowerCase());
+    const alamat=t.slice(t.search(/alamat|jalan|\bjl\b/)).replace(/\balamat\b/,'').split(/[\s,?]+/).filter(k=>k&&!buang.has(k)).join(' ');
+    return{aksi:'alamat',area:area||null,alamat};
+  }
+  const n=peringkatDari(t),rendah=/terendah|terkecil|paling (rendah|kecil|sedikit)/.test(t),tinggi=/tertinggi|terbesar|juara|paling (tinggi|besar|laris|banyak)/.test(t);
+  if(!(n||rendah||tinggi||(area&&lalu)))return null;
+  const a=area||(/area|daerah|kota/.test(t)?null:lalu&&lalu.area);
+  return{aksi:a?'toko':'area',area:a||null,urutan:rendah?'terendah':tinggi?'tertinggi':(lalu&&lalu.urutan)||'tertinggi',peringkat:n||1};
+}
+let obrolan=[];
+function tampilPeta(area){
+  $('fA').value='';$('fT').value='';render();
+  areaDipilih=area;bukaHal(true);
+  const pos=KOTA[area.toLowerCase()];
+  if(petaL&&pos)petaL.setView(pos,8);
+}
+function jalankanAlat(nama,x={}){
+  const cari=(daftar,v)=>v?daftar.find(d=>norm(d)===norm(v)):undefined;
+  const area=cari(uniq(data.map(r=>r.a)),x.area),brand=cari(uniq(data.map(r=>r.p)),x.brand);
+  if(x.area&&!area)return{error:'Area tidak ada di data'};
+  const n=Math.min(10,Math.max(1,parseInt(x.jumlah)||3)),arah=x.urutan==='terendah'?1:-1;
+  const isi=data.filter(r=>!area||r.a===area);
+  const toko=a=>group(a,outlet).map(([,v])=>({toko:v[0].o,alamat:v[0].al,area:v[0].a,omset_pcs:total(v)}));
+  if(area)riwayat=[...riwayat,{ucapan:'',perintah:{aksi:'toko',area}}].slice(-6);
+  if(nama==='peringkat_toko'){if(area)tampilPeta(area);return{peringkat:toko(isi).sort((a,b)=>arah*(a.omset_pcs-b.omset_pcs)).slice(0,n)}}
+  if(nama==='peringkat_area'){
+    const p=group(data,r=>r.a).map(([k,v])=>({area:k,omset_pcs:total(v),jumlah_toko:new Set(v.map(outlet)).size})).sort((a,b)=>arah*(a.omset_pcs-b.omset_pcs)).slice(0,n);
+    if(p[0])tampilPeta(p[0].area);
+    return{peringkat:p};
+  }
+  if(nama==='ringkasan_area'){
+    if(!area)return{error:'Sebutkan area'};
+    tampilPeta(area);
+    const jml=new Set(isi.map(outlet)).size;
+    return{area,jumlah_toko:jml,omset_pcs:total(isi),produk_teratas:group(isi,r=>r.p).map(([k,v])=>({produk:k,omset_pcs:total(v),av_persen:Math.round(new Set(v.map(outlet)).size/jml*100)})).sort((a,b)=>b.omset_pcs-a.omset_pcs).slice(0,5)};
+  }
+  if(nama==='cari_alamat')return{hasil:cariAlamat(x.alamat||'',area)};
+  if(nama==='tampilkan_detail')return{hasil:jalankan({aksi:'detail',area,brand,cbp:x.cbp})};
+  if(nama==='reset_filter')return{hasil:jalankan({aksi:'reset'})};
+  return{error:'Fungsi tidak dikenal'};
+}
+async function agen(teks){
+  const giliran=[{role:'user',parts:[{text:teks.slice(0,300)}]}];
+  const daftar={area:uniq(data.map(r=>r.a)),brand:uniq(data.map(r=>r.p))};
+  for(let langkah=0;langkah<4;langkah++){
+    const res=await fetch('/.netlify/functions/gemini',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[...obrolan.flat(),...giliran],daftar})});
+    const hasil=await res.json();
+    if(!res.ok)throw new Error(hasil.error);
+    const isi=hasil.content;
+    giliran.push(isi);
+    const panggil=(isi.parts||[]).filter(p=>p.functionCall);
+    if(!panggil.length){
+      const jawab=(isi.parts||[]).map(p=>p.thought?'':p.text||'').join('').replace(/[*#`_]/g,'').trim();
+      if(!jawab)throw new Error('Jawaban kosong');
+      obrolan=[...obrolan,giliran].slice(-4);
+      return jawab;
+    }
+    giliran.push({role:'user',parts:panggil.map(({functionCall:f})=>({functionResponse:{name:f.name,...(f.id?{id:f.id}:{}),response:jalankanAlat(f.name,f.args)}}))});
+  }
+  throw new Error('Terlalu banyak langkah');
+}
 async function tanya(teks){
   sibuk=true;$('suara').textContent='“'+teks+'” → sedang dipikir…';
-  let jawab;
+  let jawab,p,sumber='AI';
+  const t=teks.toLowerCase(),lalu=[...riwayat].reverse().map(x=>x.perintah).find(x=>x.area);
   try{
     if(!data.length)throw new Error('Data belum dimuat');
-    const res=await fetch('/.netlify/functions/gemini',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({teks,riwayat,area:uniq(data.map(r=>r.a)),brand:uniq(data.map(r=>r.p)),tipe:uniq(data.map(r=>r.t))})});
-    const p=await res.json();
-    if(!res.ok)throw new Error(p.error);
+    jawab=await agen(teks);
+  }catch(err){
+    console.warn('AI tidak tersambung:',err.message);
+    sumber='kata kunci, AI gagal: '+err.message;
+    p=lokal(t,lalu);
+  }
+  if(p){
+    const n=peringkatDari(t);
+    if(n&&(p.aksi==='toko'||p.aksi==='area'))p.peringkat=n;
+    if(p.aksi==='toko'&&!p.area&&lalu)p.area=lalu.area;
     jawab=jalankan(p);
     riwayat=[...riwayat,{ucapan:teks,perintah:p}].slice(-6);
-  }catch(err){
-    jawab=perintah(teks.toLowerCase());
-    console.warn('AI tidak tersambung:',err.message);
-    jawab+=' (AI belum tersambung, memakai kata kunci.)';
-  }
-  $('suara').textContent='“'+teks+'” → '+jawab;
-  sibuk=false;tunggu=Date.now()+30000;
-  bicara(jawab.replace(/ \(AI belum.*\)$/,''));
+  }else if(jawab===undefined)jawab=perintah(t);
+  $('suara').textContent='“'+teks+'” → '+jawab+' ['+sumber+']';
+  sibuk=false;tunggu=Date.now()+60000;
+  bicara(jawab);
 }
+let bicaraSampai=0;
 function bicara(teks){
   if(!window.speechSynthesis)return;
   speechSynthesis.cancel();
   const u=new SpeechSynthesisUtterance(teks);u.lang='id-ID';
-  u.onend=()=>{tunggu=Date.now()+30000};
+  // Mic diabaikan selama bot bicara; batas waktu dipakai kalau browser tidak memberi tanda selesai
+  bicaraSampai=Date.now()+2000+teks.length*90;
+  u.onend=u.onerror=()=>{bicaraSampai=0;tunggu=Date.now()+60000};
   speechSynthesis.speak(u);
 }
 function dengar(teks){
-  if(sibuk||window.speechSynthesis?.speaking)return;
+  if(sibuk||Date.now()<bicaraSampai)return;
   const t=teks.toLowerCase().trim(),m=t.match(PEMICU);
   if(!m&&Date.now()>tunggu)return;
   const sisa=(m?t.slice(m.index+m[0].length):t).replace(/^[\s,.]+/,'').trim();
-  if(!sisa){tunggu=Date.now()+30000;$('suara').textContent='Ya, silakan.';bicara('Ya, silakan.');return}
+  if(!sisa){tunggu=Date.now()+60000;$('suara').textContent='Ya, silakan.';bicara('Ya, silakan.');return}
   tunggu=0;
   tanya(sisa);
 }

@@ -36,7 +36,7 @@ summary{cursor:pointer;font-weight:700;font-size:1.05rem}.chip{width:220px;max-w
 <!-- INI HTML -->
 <body>
 <div class="tata">
-<nav><button type="button" id="m1" class="aktif">Detail AV 4P All</button><button type="button" id="m2">Map Toko Omset</button><button type="button" id="mic" aria-pressed="false">Aktifkan mic</button><p id="suara" aria-live="polite">Ucapkan “halo Siantar hebat” lalu pertanyaanmu.</p></nav>
+<nav><button type="button" id="m1" class="aktif">Detail AV 4P All</button><button type="button" id="m2">Map Toko Omset</button><button type="button" id="mic" aria-pressed="false">Aktifkan mic</button><button type="button" id="stop">Stop suara</button><p id="suara" aria-live="polite">Ucapkan “halo Siantar hebat” lalu pertanyaanmu.</p></nav>
 <main>
 <h1>Dashboard 4P Survey</h1>
 <p>Survey 4P ini digunakan untuk mengumpulkan data tentang performa penjualan produk di berbagai area, terutama terkait availability dan penjualan. </p>
@@ -212,7 +212,7 @@ function perintah(t){
 }
 const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec,nyala=false,tunggu=0;
-let riwayat=[],sibuk=false;
+let riwayat=[],sibuk=false,batal=0;
 const PEMICU=/(?:halo|hallo|helo|hai)[\s,]*(?:(?:si\s*antar|siantar|ciantar)[\s,]*hebat|dashboard|dasbor)/;
 function cariAlamat(q,area){
   const kata=x=>norm(x).replace(/\bjalan\b/g,'jl').split(/[^a-z0-9]+/).filter(k=>k&&k!=='jl'&&k!=='no');
@@ -369,15 +369,14 @@ async function agen(teks){
   throw new Error('Terlalu banyak langkah');
 }
 async function tanya(teks){
-  sibuk=true;$('suara').textContent='“'+teks+'” → sedang dipikir…';
-  let jawab,p,sumber='AI';
+  sibuk=true;const nomor=batal;$('suara').textContent='“'+teks+'” → sedang dipikir…';
+  let jawab,p;
   const t=teks.toLowerCase(),lalu=[...riwayat].reverse().map(x=>x.perintah).find(x=>x.area);
   try{
     if(!data.length)throw new Error('Data belum dimuat');
     jawab=await agen(teks);
   }catch(err){
     console.warn('AI tidak tersambung:',err.message);
-    sumber='kata kunci, AI gagal: '+err.message;
     p=lokal(t,lalu);
   }
   if(p){
@@ -387,7 +386,9 @@ async function tanya(teks){
     jawab=jalankan(p);
     riwayat=[...riwayat,{ucapan:teks,perintah:p}].slice(-6);
   }else if(jawab===undefined)jawab=perintah(t);
-  $('suara').textContent='“'+teks+'” → '+jawab+' ['+sumber+']';
+  sibuk=false;
+  if(nomor!==batal)return;
+  $('suara').textContent='“'+teks+'” → '+jawab;
   sibuk=false;tunggu=Date.now()+60000;
   bicara(jawab);
 }
@@ -401,9 +402,33 @@ function bicara(teks){
   u.onend=u.onerror=()=>{bicaraSampai=0;tunggu=Date.now()+60000};
   speechSynthesis.speak(u);
 }
+// Menyamakan kata yang salah tangkap (beda satu huruf) dengan nama yang ada di data
+const KATA_UMUM=new Set('halo hallo siantar hebat stop berhenti diam cukup yang siapa mana apa itu ini toko area omset omzet nomor juara satu dua tiga empat lima kedua ketiga detail peta alamat jalan sama dari ada untuk dong kalau lalu terus nah sekarang tertinggi terendah semua setiap tiap promo varian surveyor survei tipe punya bisa coba tolong tunjukin menurutmu rekomendasi kesimpulan bagus harga brand produk paling besar kecil laris banyak sedikit saja aja juga gimana berapa'.split(' '));
+const bedaSatu=(a,b)=>{
+  if(Math.abs(a.length-b.length)>1||a===b)return false;
+  let i=0;while(i<a.length&&a[i]===b[i])i++;
+  return a.slice(i+1)===b.slice(i+1)||a.slice(i)===b.slice(i+1)||a.slice(i+1)===b.slice(i);
+};
+function samakan(t){
+  const kamus=new Set(data.flatMap(r=>norm([r.a,r.p,r.o,r.al,r.asli?.['nama surveyor']||''].join(' ')).split(/[^a-z]+/)).filter(k=>k.length>=4));
+  return t.replace(/[a-z]+/g,k=>{
+    if(k.length<4||kamus.has(k)||KATA_UMUM.has(k))return k;
+    const mirip=[...kamus].filter(x=>bedaSatu(k,x));
+    return mirip.length===1?mirip[0]:k;
+  });
+}
+function berhenti(){
+  batal++;
+  window.speechSynthesis?.cancel();
+  bicaraSampai=0;tunggu=0;
+  $('suara').textContent='Berhenti. Ucapkan “halo Siantar hebat” untuk mulai lagi.';
+}
 function dengar(teks){
+  const asal=teks.toLowerCase().trim();
+  if(/matikan (mic|mik|mikrofon)/.test(asal)){berhenti();aturMic(false);return}
+  if(/\b(stop|berhenti|diam)\b/.test(asal)&&asal.split(/\s+/).length<=5){berhenti();return}
   if(sibuk||Date.now()<bicaraSampai)return;
-  const t=teks.toLowerCase().trim(),m=t.match(PEMICU);
+  const t=samakan(asal),m=t.match(PEMICU);
   if(!m&&Date.now()>tunggu)return;
   const sisa=(m?t.slice(m.index+m[0].length):t).replace(/^[\s,.]+/,'').trim();
   if(!sisa){tunggu=Date.now()+60000;$('suara').textContent='Ya, silakan.';bicara('Ya, silakan.');return}
@@ -425,6 +450,7 @@ function aturMic(on){
   try{rec.start()}catch(_){}
 }
 $('mic').onclick=()=>aturMic(!nyala);
+$('stop').onclick=berhenti;
 try{if(localStorage.getItem('mic4p'))aturMic(true)}catch(_){}
 function start(){
   const fill=(id,vals,f=x=>x)=>$(id).innerHTML='<option value="">Semua</option>'+vals.map(v=>`<option value="${esc(v)}">${esc(f(v))}</option>`).join('');

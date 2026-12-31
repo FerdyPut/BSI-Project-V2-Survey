@@ -224,11 +224,20 @@ function cariAlamat(q,area){
   if(cocokan.length>3)return 'Ada '+cocokan.length+' toko dengan alamat mirip. Sebutkan alamatnya lebih lengkap.';
   return cocokan.map(x=>'Alamat '+x.r.al+' di '+x.r.a+' adalah toko '+x.r.o.replace(/^tk\.?\s*/i,'')+', omsetnya '+fmt(x.pcs)+' pcs per minggu.').join(' ');
 }
+function cariNama(q,area){
+  const kata=x=>norm(x).split(/[^a-z0-9]+/).filter(k=>k&&k!=='tk'&&k!=='toko');
+  const cari=kata(q);
+  const toko=group(data.filter(r=>!area||r.a===area),outlet).map(([,a])=>({r:a[0],pcs:total(a)})).filter(x=>{const ada=kata(x.r.o);return cari.length&&cari.every(k=>ada.includes(k))});
+  if(!toko.length)return 'Toko itu belum ketemu di data.';
+  if(toko.length>3)return 'Ada '+toko.length+' toko dengan nama mirip. Sebutkan nama lengkap atau areanya.';
+  return toko.map(x=>'Toko '+x.r.o.replace(/^tk\.?\s*/i,'')+' ada di '+(x.r.al||'alamat belum diisi')+', '+x.r.a+', omsetnya '+fmt(x.pcs)+' pcs per minggu.').join(' ');
+}
 function jalankan(p){
   const ada=(daftar,v)=>v?daftar.find(x=>norm(x)===norm(v)):undefined;
   const area=ada(uniq(data.map(r=>r.a)),p.area),tipe=ada(uniq(data.map(r=>r.t)),p.tipe),rendah=p.urutan==='terendah',n=Math.max(1,parseInt(p.peringkat)||1);
   if(p.aksi==='reset')return perintah('reset');
   if(p.aksi==='alamat')return cariAlamat(p.alamat||'',area);
+  if(p.aksi==='nama')return cariNama(p.nama||'',area);
   if(p.aksi==='detail'){
     $('fA').value=area||'';$('fT').value=tipe||'';
     centang('fP',p.brand?norm(p.brand):null);centang('fC',p.cbp?norm(num(p.cbp)):null);
@@ -260,6 +269,12 @@ function peringkatDari(t){
 // Pemahaman sederhana di browser, dipakai kalau AI gagal atau tidak paham
 function lokal(t,lalu){
   const area=uniq(data.map(r=>r.a)).find(a=>t.includes(a.toLowerCase()));
+  const nm=t.match(/(?:alamat(?:nya)?\s+(?:dari\s+)?(?:toko|tk)\.?\s+(.+))|(?:(?:toko|tk)\.?\s+(.+?)\s+(?:itu\s+)?(?:ada\s+)?(?:di\s*mana|alamatnya))/);
+  if(nm){
+    let nama=(nm[1]||nm[2]).split(/\s+(?:di|itu|ada|dimana)\b/)[0];
+    if(area)nama=nama.replace(area.toLowerCase(),'');
+    return{aksi:'nama',nama:nama.trim(),area:area||null};
+  }
   if(/alamat|jalan|\bjl\b/.test(t)){
     const buang=new Set('itu punya toko apa siapa nama namanya di yang kalau nah sekarang ya dong sih kah adalah coba cari tolong'.split(' '));
     if(area)buang.add(area.toLowerCase());
@@ -298,6 +313,7 @@ function jalankanAlat(nama,x={}){
     const jml=new Set(isi.map(outlet)).size;
     return{area,jumlah_toko:jml,omset_pcs:total(isi),produk_teratas:group(isi,r=>r.p).map(([k,v])=>({produk:k,omset_pcs:total(v),av_persen:Math.round(new Set(v.map(outlet)).size/jml*100)})).sort((a,b)=>b.omset_pcs-a.omset_pcs).slice(0,5)};
   }
+  if(nama==='cari_toko')return{hasil:cariNama(x.nama||'',area)};
   if(nama==='cari_alamat')return{hasil:cariAlamat(x.alamat||'',area)};
   if(nama==='tampilkan_detail')return{hasil:jalankan({aksi:'detail',area,brand,cbp:x.cbp})};
   if(nama==='reset_filter')return{hasil:jalankan({aksi:'reset'})};
@@ -308,8 +324,10 @@ async function agen(teks){
   const daftar={area:uniq(data.map(r=>r.a)),brand:uniq(data.map(r=>r.p))};
   for(let langkah=0;langkah<4;langkah++){
     const res=await fetch('/.netlify/functions/gemini',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[...obrolan.flat(),...giliran],daftar})});
-    const hasil=await res.json();
-    if(!res.ok)throw new Error(hasil.error);
+    const mentah=await res.text();
+    let hasil;
+    try{hasil=JSON.parse(mentah)}catch(_){throw new Error('server membalas kosong/bukan JSON, kode '+res.status)}
+    if(!res.ok)throw new Error(hasil.error||'kode '+res.status);
     const isi=hasil.content;
     giliran.push(isi);
     const panggil=(isi.parts||[]).filter(p=>p.functionCall);

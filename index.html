@@ -392,10 +392,18 @@ async function tanya(teks){
   sibuk=false;tunggu=Date.now()+60000;
   bicara(jawab);
 }
-let bicaraSampai=0;
+let bicaraSampai=0,ucapanBot='';
+// Memotong bot kalau yang terdengar kebanyakan bukan kata-kata bot sendiri (gema dari speaker)
+function potong(teks){
+  if(Date.now()>=bicaraSampai)return;
+  const kata=x=>x.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const bot=new Set(kata(ucapanBot)),dengarnya=kata(teks),asing=dengarnya.filter(k=>!bot.has(k)).length;
+  if(asing>=2&&asing>dengarnya.length/2){speechSynthesis.cancel();bicaraSampai=0;tunggu=Date.now()+60000}
+}
 function bicara(teks){
   if(!window.speechSynthesis)return;
   speechSynthesis.cancel();
+  ucapanBot=teks;
   const u=new SpeechSynthesisUtterance(teks);u.lang='id-ID';
   // Mic diabaikan selama bot bicara; batas waktu dipakai kalau browser tidak memberi tanda selesai
   bicaraSampai=Date.now()+2000+teks.length*90;
@@ -442,8 +450,8 @@ function aturMic(on){
   try{localStorage.setItem('mic4p',on?'1':'')}catch(_){}
   if(!on){rec&&rec.abort();return}
   if(!rec){
-    rec=new Rec();rec.lang='id-ID';rec.continuous=true;
-    rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)dengar(e.results[i][0].transcript)};
+    rec=new Rec();rec.lang='id-ID';rec.continuous=true;rec.interimResults=true;
+    rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i][0].transcript;potong(x);if(e.results[i].isFinal)dengar(x)}};
     rec.onerror=e=>{if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){aturMic(false);$('suara').textContent='Mic tidak bisa dipakai. Izinkan mikrofon di browser.'}};
     rec.onend=()=>{if(nyala)setTimeout(()=>{if(nyala)try{rec.start()}catch(_){}},500)};
   }

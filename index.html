@@ -312,6 +312,49 @@ function tokoGlobal(p){
   tampilPeta(t.r.a);
   return 'Dari seluruh area, toko dengan omset '+(p.urutan==='terendah'?'terendah':'tertinggi')+(n>1?' nomor '+n:'')+' adalah toko '+t.r.o.replace(/^tk\.?\s*/i,'')+' di '+t.r.a+', sebesar '+bulat(t.pcs)+' pcs per minggu.';
 }
+// Mengambil brand, CBP, tipe, dan area yang disebut dalam satu kalimat
+function sebutanDi(t){
+  let sisa=' '+norm(t)+' ';
+  const cari=daftar=>[...daftar].sort((a,b)=>b.length-a.length).map(v=>{
+    const pola=new RegExp('(^|[^a-z0-9])'+norm(v).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![a-z0-9])');
+    const m=sisa.match(pola);if(!m)return null;
+    const posisi=m.index;sisa=sisa.replace(pola,x=>'#'.repeat(x.length));return[posisi,v];
+  }).filter(Boolean).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+  const area=cari(uniq(data.map(r=>r.a))),brand=cari(uniq(data.map(r=>r.p))),tipe=cari(uniq(data.map(r=>r.t)).filter(x=>x.length>1));
+  const m=sisa.match(/(?:cbp|harga)\s*(\d[\d.]*(?:\s*(?:sama|dan|dengan|vs|versus|,)\s*(?:cbp\s*|harga\s*)?\d[\d.]*)*)/);
+  const cbp=m?(m[1].match(/\d[\d.]*/g)||[]).map(num):[];
+  return{area,brand,tipe,cbp};
+}
+function bandingFilter({area=[],brand=[],cbp=[],tipe=[]}){
+  const nama={brand:x=>x,cbp:x=>'CBP '+fmt(x),tipe:x=>'tipe '+x,area:x=>x};
+  const pilih={area,brand,cbp,tipe},kunci={area:'a',brand:'p',cbp:'cbp',tipe:'t'};
+  let dim=['brand','cbp','tipe','area'].find(k=>pilih[k].length>1),sisi;
+  if(dim)sisi=pilih[dim].slice(0,3);
+  else{
+    // Hanya satu yang disebut: bandingkan dengan pesaing terbesarnya
+    dim=['brand','cbp','tipe','area'].find(k=>pilih[k].length);
+    if(!dim)return 'Sebutkan yang mau dibandingkan, misalnya Chitato di Surabaya sama Bekasi.';
+    const lain=group(data.filter(r=>Object.keys(kunci).every(k=>k===dim||!pilih[k].length||pilih[k].includes(r[kunci[k]]))),r=>r[kunci[dim]]).map(([,v])=>[v[0][kunci[dim]],total(v)]).sort((a,b)=>b[1]-a[1]).find(x=>x[0]!==pilih[dim][0]);
+    sisi=[pilih[dim][0],...(lain?[lain[0]]:[])];
+  }
+  const tetap=Object.keys(kunci).filter(k=>k!==dim&&pilih[k].length);
+  const hasil=sisi.map(v=>{
+    const cakupan=data.filter(r=>(dim==='area'?r.a===v:!pilih.area.length||r.a===pilih.area[0])&&(dim==='tipe'?r.t===v:!pilih.tipe.length||r.t===pilih.tipe[0]));
+    const isi=cakupan.filter(r=>tetap.every(k=>r[kunci[k]]===pilih[k][0])&&r[kunci[dim]]===v);
+    const jual=new Set(isi.map(outlet)).size,semua=new Set(cakupan.map(outlet)).size,pcs=total(isi);
+    const harga=isi.map(r=>r.hjp).filter(x=>x>0),toko=group(isi,outlet).map(([,x])=>[x[0].o,total(x)]).sort((a,b)=>b[1]-a[1])[0];
+    return{nama:nama[dim](v),pcs,jual,av:semua?Math.round(jual/semua*100):0,rata:jual?Math.round(pcs/jual):0,harga:harga.length?Math.round(harga.reduce((s,x)=>s+x,0)/harga.length):0,toko:toko?toko[0].replace(/^tk\.?\s*/i,''):null};
+  });
+  const judul=tetap.map(k=>nama[k](pilih[k][0])).join(', ');
+  let t=(judul?'Untuk '+judul+'. ':'')+hasil.map(h=>h.jual?h.nama+': '+fmt(h.pcs)+' pcs per minggu, ada di '+h.av+' persen toko, rata-rata '+fmt(h.rata)+' pcs per toko penjual, harga jual '+fmt(h.harga)+' per pcs, toko teratas '+h.toko+'.':h.nama+': tidak ada penjualan tercatat.').join(' ');
+  if(hasil.length<2)return t;
+  const [a,b]=[...hasil].sort((x,y)=>y.pcs-x.pcs);
+  t+=' '+a.nama+' unggul, selisih '+fmt(a.pcs-b.pcs)+' pcs dari '+b.nama+'. ';
+  if(b.av<a.av)t+='Saranku, untuk '+b.nama+' fokus tambah toko yang jual, karena jangkauannya '+b.av+' persen, di bawah '+a.av+' persen.';
+  else if(b.rata<a.rata)t+='Saranku, jangkauan '+b.nama+' sudah cukup, yang perlu dinaikkan penjualan per tokonya lewat display, stok, dan promo.';
+  else t+='Saranku, cek jumlah toko yang disurvei dan harga di lapangan sebelum menyimpulkan.';
+  return t;
+}
 function jalankan(p){
   const ada=(daftar,v)=>v?daftar.find(x=>norm(x)===norm(v)):undefined;
   const area=ada(uniq(data.map(r=>r.a)),p.area),tipe=ada(uniq(data.map(r=>r.t)),p.tipe),rendah=p.urutan==='terendah',n=Math.max(1,parseInt(p.peringkat)||1);
@@ -327,6 +370,7 @@ function jalankan(p){
   }
   if(p.aksi==='insight')return strategi(p.area);
   if(p.aksi==='banding')return banding(p.areas);
+  if(p.aksi==='bandingfilter')return bandingFilter(p);
   if(p.aksi==='rata')return rataArea();
   if(p.aksi==='tokoglobal')return tokoGlobal(p);
   if(p.aksi==='nama')return cariNama(p.nama||'',area);
@@ -365,6 +409,11 @@ function lokal(t,lalu){
     const sebut=uniq(data.map(r=>r.a)).find(a=>t.includes(a.toLowerCase())),semua=/seluruh|semua|keseluruhan|nggak|gak|bukan/.test(t);
     const ini=/(area|daerah|kota) (ini|itu)|di ?sini|di situ/.test(t)?areaDipilih||(lalu&&lalu.area):null;
     if(/banding|bagusan|\bvs\b|versus/.test(t)){
+      const x=sebutanDi(t);
+      if(x.brand.length||x.cbp.length||x.tipe.length){
+        if(!x.area.length&&/(area|daerah|kota) (ini|itu)|di ?sini/.test(t)&&areaDipilih)x.area=[areaDipilih];
+        return{aksi:'bandingfilter',...x};
+      }
       const dua=uniq(data.map(r=>r.a)).filter(a=>t.includes(a.toLowerCase()));
       if(dua.length<2){const kini=areaDipilih||(lalu&&lalu.area);if(kini&&!dua.includes(kini))dua.unshift(kini)}
       return{aksi:'banding',areas:dua,area:dua[0]||null};
@@ -404,7 +453,7 @@ function tampilPeta(area){
 function jalankanAlat(nama,x={}){
   const cari=(daftar,v)=>v?daftar.find(d=>norm(d)===norm(v)):undefined;
   const area=cari(uniq(data.map(r=>r.a)),x.area),brand=cari(uniq(data.map(r=>r.p)),x.brand);
-  if(x.area&&!area)return{error:'Area tidak ada di data'};
+  if(x.area&&!area&&nama!=='bandingkan')return{error:'Area tidak ada di data'};
   const n=Math.min(10,Math.max(1,parseInt(x.jumlah)||3)),arah=x.urutan==='terendah'?1:-1;
   const isi=data.filter(r=>!area||r.a===area);
   const toko=a=>group(a,outlet).map(([,v])=>({toko:v[0].o,alamat:v[0].al,area:v[0].a,omset_pcs:total(v)}));
@@ -423,6 +472,10 @@ function jalankanAlat(nama,x={}){
   }
   if(nama==='cari_data'){if(area)riwayat=[...riwayat,{ucapan:'',perintah:{aksi:'toko',area}}].slice(-6);return cariData({...x,area})}
   if(nama==='fakta_strategi'){if(area)tampilPeta(area);return{...faktaStrategi(area),rata_tiap_area:statArea().map(x=>({area:x.area,rata_per_toko:Math.round(x.rata),omset_pcs:x.omset,jumlah_toko:x.toko}))}}
+  if(nama==='bandingkan'){
+    const pisah=v=>String(v||'').split(/[,;]/).map(y=>y.trim()).filter(Boolean),pas=(v,d)=>pisah(v).map(y=>d.find(z=>norm(z)===norm(y))).filter(z=>z!==undefined);
+    return{hasil:bandingFilter({area:pas(x.area,uniq(data.map(r=>r.a))),brand:pas(x.brand,uniq(data.map(r=>r.p))),tipe:pas(x.tipe,uniq(data.map(r=>r.t))),cbp:pisah(x.cbp).map(num)})};
+  }
   if(nama==='total_keseluruhan')return hitungTotal({area,brand});
   if(nama==='juara_tiap_area')return{daftar:juaraTiapArea()};
   if(nama==='cari_toko')return{hasil:cariNama(x.nama||'',area)};

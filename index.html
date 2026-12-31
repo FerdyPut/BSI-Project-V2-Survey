@@ -36,7 +36,7 @@ summary{cursor:pointer;font-weight:700;font-size:1.05rem}.chip{width:220px;max-w
 <!-- INI HTML -->
 <body>
 <div class="tata">
-<nav><button type="button" id="m1" class="aktif">Detail AV 4P All</button><button type="button" id="m2">Map Toko Omset</button><button type="button" id="mic" aria-pressed="false">Aktifkan mic</button><p id="suara" aria-live="polite">Ucapkan “halo dashboard” diikuti perintah.</p></nav>
+<nav><button type="button" id="m1" class="aktif">Detail AV 4P All</button><button type="button" id="m2">Map Toko Omset</button><button type="button" id="mic" aria-pressed="false">Aktifkan mic</button><p id="suara" aria-live="polite">Ucapkan “halo Siantar hebat” lalu pertanyaanmu.</p></nav>
 <main>
 <h1>Dashboard 4P Survey</h1>
 <p>Survey 4P ini digunakan untuk mengumpulkan data tentang performa penjualan produk di berbagai area, terutama terkait availability dan penjualan. </p>
@@ -218,15 +218,80 @@ function bicara(teks){
   const u=new SpeechSynthesisUtterance(teks);u.lang='id-ID';
   speechSynthesis.speak(u);
 }
+let riwayat=[],sibuk=false;
+const PEMICU=/(?:halo|hallo|helo|hai)[\s,]*(?:(?:si\s*antar|siantar|ciantar)[\s,]*hebat|dashboard|dasbor)/;
+function cariAlamat(q,area){
+  const kata=x=>norm(x).replace(/\bjalan\b/g,'jl').split(/[^a-z0-9]+/).filter(k=>k&&k!=='jl'&&k!=='no');
+  const cari=kata(q);
+  const toko=group(data.filter(r=>!area||r.a===area),outlet).map(([,a])=>{const ada=new Set(kata(a[0].al));return{r:a[0],pcs:total(a),skor:cari.filter(k=>ada.has(k)).length}});
+  const max=Math.max(0,...toko.map(x=>x.skor));
+  if(!cari.length||max<Math.ceil(cari.length/2))return 'Alamat itu belum ketemu di data.';
+  const cocokan=toko.filter(x=>x.skor===max);
+  if(cocokan.length>3)return 'Ada '+cocokan.length+' toko dengan alamat mirip. Sebutkan alamatnya lebih lengkap.';
+  return cocokan.map(x=>'Alamat '+x.r.al+' di '+x.r.a+' adalah toko '+x.r.o.replace(/^tk\.?\s*/i,'')+', omsetnya '+fmt(x.pcs)+' pcs per minggu.').join(' ');
+}
+function jalankan(p){
+  const ada=(daftar,v)=>v?daftar.find(x=>norm(x)===norm(v)):undefined;
+  const area=ada(uniq(data.map(r=>r.a)),p.area),tipe=ada(uniq(data.map(r=>r.t)),p.tipe),rendah=p.urutan==='terendah',n=Math.max(1,parseInt(p.peringkat)||1);
+  if(p.aksi==='reset')return perintah('reset');
+  if(p.aksi==='alamat')return cariAlamat(p.alamat||'',area);
+  if(p.aksi==='detail'){
+    $('fA').value=area||'';$('fT').value=tipe||'';
+    centang('fP',p.brand?norm(p.brand):null);centang('fC',p.cbp?norm(num(p.cbp)):null);
+    bukaHal(false);render();
+    const d=$('tab').closest('details');d.open=true;d.scrollIntoView();
+    return 'Sudah aku tampilkan detail '+([p.brand,p.cbp&&'CBP '+p.cbp,area,tipe].filter(Boolean).join(', ')||'semua produk')+'.';
+  }
+  if(p.aksi!=='toko'&&p.aksi!=='area')return 'Maaf, aku belum paham. Coba tanya omset toko atau area.';
+  $('fA').value='';$('fT').value=tipe||'';render();
+  const urut=a=>a.sort((x,y)=>rendah?x[1]-y[1]:y[1]-x[1]);
+  const perArea=urut(group(terakhir,r=>r.a).map(([k,a])=>[k,total(a)]));
+  const juara=(rendah?'terendah':'tertinggi')+(n>1?' nomor '+n:'');
+  if(p.aksi==='toko'&&!area)return 'Area itu belum ada di data.';
+  areaDipilih=area||(perArea[n-1]||[''])[0];
+  if(!areaDipilih)return 'Peringkat itu tidak ada.';
+  bukaHal(true);
+  const pos=KOTA[areaDipilih.toLowerCase()];
+  if(petaL&&pos)petaL.setView(pos,8);
+  if(p.aksi==='area')return 'Area dengan omset '+juara+' adalah '+areaDipilih+', sebesar '+fmt(perArea[n-1][1])+' pcs per minggu.';
+  const toko=urut(group(terakhir.filter(r=>r.a===area),outlet).map(([,a])=>[a[0].o,total(a)]))[n-1];
+  if(!toko)return 'Tidak ada toko peringkat '+n+' di '+area+'.';
+  return 'Omset '+juara+' di '+area+' adalah toko '+toko[0].replace(/^tk\.?\s*/i,'')+', sebesar '+fmt(toko[1])+' pcs per minggu.';
+}
+async function tanya(teks){
+  sibuk=true;$('suara').textContent='“'+teks+'” → sedang dipikir…';
+  let jawab;
+  try{
+    if(!data.length)throw new Error('Data belum dimuat');
+    const res=await fetch('/.netlify/functions/gemini',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({teks,riwayat,area:uniq(data.map(r=>r.a)),brand:uniq(data.map(r=>r.p)),tipe:uniq(data.map(r=>r.t))})});
+    const p=await res.json();
+    if(!res.ok)throw new Error(p.error);
+    jawab=jalankan(p);
+    riwayat=[...riwayat,{ucapan:teks,perintah:p}].slice(-6);
+  }catch(err){
+    jawab=perintah(teks.toLowerCase());
+    console.warn('AI tidak tersambung:',err.message);
+    jawab+=' (AI belum tersambung, memakai kata kunci.)';
+  }
+  $('suara').textContent='“'+teks+'” → '+jawab;
+  sibuk=false;tunggu=Date.now()+30000;
+  bicara(jawab.replace(/ \(AI belum.*\)$/,''));
+}
+function bicara(teks){
+  if(!window.speechSynthesis)return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(teks);u.lang='id-ID';
+  u.onend=()=>{tunggu=Date.now()+30000};
+  speechSynthesis.speak(u);
+}
 function dengar(teks){
-  const t=teks.toLowerCase(),m=t.match(/(?:halo|hallo|helo|hello)\s*(?:dashboard|dasbor|dasboard)/);
+  if(sibuk||window.speechSynthesis?.speaking)return;
+  const t=teks.toLowerCase().trim(),m=t.match(PEMICU);
   if(!m&&Date.now()>tunggu)return;
-  const sisa=(m?t.slice(m.index+m[0].length):t).trim();
-  if(!sisa){tunggu=Date.now()+8000;$('suara').textContent='Ya, silakan sebutkan perintahnya.';return}
+  const sisa=(m?t.slice(m.index+m[0].length):t).replace(/^[\s,.]+/,'').trim();
+  if(!sisa){tunggu=Date.now()+30000;$('suara').textContent='Ya, silakan.';bicara('Ya, silakan.');return}
   tunggu=0;
-  const jawab=perintah(sisa);
-  $('suara').textContent='“'+sisa+'” → '+jawab;
-  bicara(jawab);
+  tanya(sisa);
 }
 function aturMic(on){
   if(!Rec){$('suara').textContent='Browser ini belum mendukung suara. Coba Chrome.';return}

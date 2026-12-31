@@ -252,6 +252,23 @@ function cariData({kolom,area,toko,brand}){
   return{kolom:k,jumlah_nilai:m.size,hasil:[...m.values()].map(x=>({nilai:x.nilai,jumlah_toko:x.toko.size})).sort((a,b)=>b.jumlah_toko-a.jumlah_toko).slice(0,30)};
 }
 const SEBUTAN={'nama surveyor':/surve[iy]?[oe]r|yang (nge)?survei/,'varian':/varian|rasa/,'program promo':/promo/,'type outlet':/tipe|type/,'gram':/gram/,'tgl. survey':/tanggal|kapan/};
+function hitungTotal({area,brand}={}){
+  const isi=data.filter(r=>(!area||r.a===area)&&(!brand||r.p===brand));
+  return{cakupan:area||'seluruh area',brand:brand||'semua',omset_pcs:total(isi),omset_karton:isi.reduce((s,r)=>s+r.om,0),nilai_penjualan_rp:Math.round(isi.reduce((s,r)=>s+r.hjp*r.pcs,0)),jumlah_toko:new Set(isi.map(outlet)).size};
+}
+function insight(area){
+  const isi=data.filter(r=>!area||r.a===area),jml=new Set(isi.map(outlet)).size;
+  if(!jml)return 'Belum ada data untuk area itu.';
+  const rata=total(isi)/jml,rataSemua=total(data)/new Set(data.map(outlet)).size;
+  const produk=group(isi,r=>r.p).map(([k,v])=>({k,pcs:total(v),av:new Set(v.map(outlet)).size/jml*100})).sort((a,b)=>b.pcs-a.pcs);
+  const peluang=produk.slice(0,10).find(x=>x.av<50);
+  let t=(area||'Seluruh area')+': omset '+fmt(total(isi))+' pcs per minggu dari '+jml+' toko, rata-rata '+fmt(Math.round(rata))+' pcs per toko';
+  if(area)t+=rata>=rataSemua?', di atas rata-rata semua area':', di bawah rata-rata semua area';
+  t+='. Produk terlaris '+produk[0].k+', tersedia di '+Math.round(produk[0].av)+' persen toko. ';
+  if(peluang)t+='Saranku, perluas '+peluang.k+' karena sudah laku tapi baru ada di '+Math.round(peluang.av)+' persen toko.';
+  else t+='Saranku, jaga stok produk terlaris dan cek toko yang omsetnya masih di bawah rata-rata.';
+  return t;
+}
 function jalankan(p){
   const ada=(daftar,v)=>v?daftar.find(x=>norm(x)===norm(v)):undefined;
   const area=ada(uniq(data.map(r=>r.a)),p.area),tipe=ada(uniq(data.map(r=>r.t)),p.tipe),rendah=p.urutan==='terendah',n=Math.max(1,parseInt(p.peringkat)||1);
@@ -259,6 +276,13 @@ function jalankan(p){
   if(p.aksi==='alamat')return cariAlamat(p.alamat||'',area);
   if(p.aksi==='tiap'){tampilPeta(juaraTiapArea()[0].area);return 'Toko teratas tiap area: '+juaraTiapArea().map(x=>x.area+', '+x.toko_teratas.replace(/^tk\.?\s*/i,'')+' '+fmt(x.omset_toko)+' pcs').join('; ')+'.'}
   if(p.aksi==='kolom'){const h=cariData(p);return h.error?'Data itu tidak tersedia.':h.jumlah_nilai?h.kolom+(p.area?' di '+p.area:'')+': '+h.hasil.slice(0,8).map(x=>x.nilai).join(', ')+(h.jumlah_nilai>8?', dan lainnya':'')+'.':'Datanya kosong.'}
+  if(p.aksi==='total'){
+    const h=hitungTotal(p),di=p.area?'di '+p.area:'seluruh area';
+    if(p.ukuran==='rupiah')return 'Total nilai penjualan '+di+' adalah Rp '+h.nilai_penjualan_rp.toLocaleString('id-ID')+' per minggu.';
+    if(p.ukuran==='karton')return 'Total omset '+di+' adalah '+fmt(h.omset_karton)+' karton per minggu.';
+    return 'Total omset '+di+' adalah '+fmt(h.omset_pcs)+' pcs per minggu dari '+h.jumlah_toko+' toko.';
+  }
+  if(p.aksi==='insight')return insight(p.area);
   if(p.aksi==='nama')return cariNama(p.nama||'',area);
   if(p.aksi==='detail'){
     $('fA').value=area||'';$('fT').value=tipe||'';
@@ -290,7 +314,13 @@ function peringkatDari(t){
 }
 // Pemahaman sederhana di browser, dipakai kalau AI gagal atau tidak paham
 function lokal(t,lalu){
-  if(/(setiap|tiap|masing.masing|per)\s*area/.test(t))return{aksi:'tiap'};
+  if(/(setiap|tiap|masing.masing|per)\s*area/.test(t)&&!/total|keseluruhan/.test(t))return{aksi:'tiap'};
+  {
+    const sebut=uniq(data.map(r=>r.a)).find(a=>t.includes(a.toLowerCase())),semua=/seluruh|semua|keseluruhan|nggak|gak|bukan/.test(t);
+    const ini=/(area|daerah|kota) (ini|itu)|di ?sini|di situ/.test(t)?areaDipilih||(lalu&&lalu.area):null;
+    if(/rekomendasi|saran|insight|kesimpulan/.test(t))return{aksi:'insight',area:sebut||(/seluruh|semua/.test(t)?null:ini||areaDipilih||(lalu&&lalu.area)||null)};
+    if(/total|keseluruhan/.test(t))return{aksi:'total',area:sebut||(semua?null:ini),ukuran:/rupiah|harga jual|nilai|sales/.test(t)?'rupiah':/karton|ktn|dus/.test(t)?'karton':'pcs'};
+  }
   const kol=Object.keys(SEBUTAN).find(k=>SEBUTAN[k].test(t));
   if(kol){const a=uniq(data.map(r=>r.a)).find(x=>t.includes(x.toLowerCase()));return{aksi:'kolom',kolom:kol,area:a||(lalu&&lalu.area)||areaDipilih||null}}
   const area=uniq(data.map(r=>r.a)).find(a=>t.includes(a.toLowerCase()));
@@ -339,6 +369,7 @@ function jalankanAlat(nama,x={}){
     return{area,jumlah_toko:jml,omset_pcs:total(isi),produk_teratas:group(isi,r=>r.p).map(([k,v])=>({produk:k,omset_pcs:total(v),av_persen:Math.round(new Set(v.map(outlet)).size/jml*100)})).sort((a,b)=>b.omset_pcs-a.omset_pcs).slice(0,5)};
   }
   if(nama==='cari_data'){if(area)riwayat=[...riwayat,{ucapan:'',perintah:{aksi:'toko',area}}].slice(-6);return cariData({...x,area})}
+  if(nama==='total_keseluruhan')return hitungTotal({area,brand});
   if(nama==='juara_tiap_area')return{daftar:juaraTiapArea()};
   if(nama==='cari_toko')return{hasil:cariNama(x.nama||'',area)};
   if(nama==='cari_alamat')return{hasil:cariAlamat(x.alamat||'',area)};
@@ -411,7 +442,7 @@ function bicara(teks){
   speechSynthesis.speak(u);
 }
 // Menyamakan kata yang salah tangkap (beda satu huruf) dengan nama yang ada di data
-const KATA_UMUM=new Set('halo hallo siantar hebat stop berhenti diam cukup yang siapa mana apa itu ini toko area omset omzet nomor juara satu dua tiga empat lima kedua ketiga detail peta alamat jalan sama dari ada untuk dong kalau lalu terus nah sekarang tertinggi terendah semua setiap tiap promo varian surveyor survei tipe punya bisa coba tolong tunjukin menurutmu rekomendasi kesimpulan bagus harga brand produk paling besar kecil laris banyak sedikit saja aja juga gimana berapa'.split(' '));
+const KATA_UMUM=new Set('secara total seluruh keseluruhan maksudku nggak gak bukan jadi ngelihat lihat rekomendasi saran insight terkait karton rupiah nilai penjualan halo hallo siantar hebat stop berhenti diam cukup yang siapa mana apa itu ini toko area omset omzet nomor juara satu dua tiga empat lima kedua ketiga detail peta alamat jalan sama dari ada untuk dong kalau lalu terus nah sekarang tertinggi terendah semua setiap tiap promo varian surveyor survei tipe punya bisa coba tolong tunjukin menurutmu rekomendasi kesimpulan bagus harga brand produk paling besar kecil laris banyak sedikit saja aja juga gimana berapa'.split(' '));
 const bedaSatu=(a,b)=>{
   if(Math.abs(a.length-b.length)>1||a===b)return false;
   let i=0;while(i<a.length&&a[i]===b[i])i++;
